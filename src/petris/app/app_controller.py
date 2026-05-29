@@ -1,0 +1,171 @@
+"""High-level application controller wrapping screens and the game service."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import Enum
+
+from petris.app.commands import Command
+from petris.app.game_service import GameService
+from petris.app.name_entry import NameEntryState
+
+
+class AppMode(str, Enum):
+    """Top-level UI/state modes."""
+
+    BOOT_HIGHSCORES = "boot_highscores"
+    PLAYING = "playing"
+    PAUSED = "paused"
+    QUIT_CONFIRM = "quit_confirm"
+    NAME_ENTRY = "name_entry"
+    EXITING = "exiting"
+
+
+@dataclass
+class QuitConfirmState:
+    """A two-choice Yes/No dialog. Defaults to No for safety."""
+
+    yes_selected: bool = False
+
+    def toggle(self) -> None:
+        self.yes_selected = not self.yes_selected
+
+
+@dataclass
+class AppController:
+    """Top-level state machine that coordinates screens and the game session."""
+
+    game: GameService
+    mode: AppMode = AppMode.BOOT_HIGHSCORES
+    name_entry: NameEntryState = field(default_factory=NameEntryState)
+    quit_confirm: QuitConfirmState = field(default_factory=QuitConfirmState)
+    _previous_mode: AppMode = AppMode.BOOT_HIGHSCORES
+    _highscores_snapshot: list[Mapping[str, object]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self._highscores_snapshot = self.game.highscores.load()
+
+    @property
+    def highscores_snapshot(self) -> list[Mapping[str, object]]:
+        return list(self._highscores_snapshot)
+
+    @property
+    def should_exit(self) -> bool:
+        return self.mode is AppMode.EXITING
+
+    # ------------------------------------------------------------------ commands
+
+    def handle(self, command: Command) -> None:
+        """Route a player command according to the current mode."""
+        if self.mode is AppMode.BOOT_HIGHSCORES:
+            self._handle_boot(command)
+        elif self.mode is AppMode.PLAYING:
+            self._handle_playing(command)
+        elif self.mode is AppMode.PAUSED:
+            self._handle_paused(command)
+        elif self.mode is AppMode.QUIT_CONFIRM:
+            self._handle_quit_confirm(command)
+        elif self.mode is AppMode.NAME_ENTRY:
+            self._handle_name_entry(command)
+
+    def tick(self, dt_seconds: float) -> None:
+        """Advance the gameplay clock if currently playing."""
+        if self.mode is AppMode.PLAYING:
+            self.game.tick(dt_seconds)
+            if self.game.state.game_over:
+                self._enter_post_game()
+
+    # ------------------------------------------------------------------ helpers
+
+    def _refresh_highscores(self) -> None:
+        self._highscores_snapshot = self.game.highscores.load()
+
+    def _enter_post_game(self) -> None:
+        if self.game.score_qualifies():
+            self.name_entry = NameEntryState()
+            self.mode = AppMode.NAME_ENTRY
+        else:
+            self._refresh_highscores()
+            self.mode = AppMode.BOOT_HIGHSCORES
+
+    def _start_new_game(self) -> None:
+        self.game.start_new_game()
+        self.mode = AppMode.PLAYING
+
+    def _open_quit_confirm(self) -> None:
+        self._previous_mode = self.mode
+        self.quit_confirm = QuitConfirmState()
+        self.mode = AppMode.QUIT_CONFIRM
+
+    # ------------------------------------------------------------------ modes
+
+    def _handle_boot(self, command: Command) -> None:
+        if command is Command.QUIT_REQUEST:
+            self._open_quit_confirm()
+        elif command in (Command.CONFIRM, Command.HARD_DROP):
+            self._start_new_game()
+
+    def _handle_playing(self, command: Command) -> None:
+        if command is Command.QUIT_REQUEST:
+            self._open_quit_confirm()
+            return
+        if command is Command.PAUSE:
+            self.game.handle(command)
+            if self.game.paused:
+                self.mode = AppMode.PAUSED
+            return
+        self.game.handle(command)
+        if self.game.state.game_over:
+            self._enter_post_game()
+
+    def _handle_paused(self, command: Command) -> None:
+        if command is Command.QUIT_REQUEST:
+            self._open_quit_confirm()
+            return
+        if command is Command.PAUSE:
+            self.game.handle(command)
+            if not self.game.paused:
+                self.mode = AppMode.PLAYING
+
+    def _handle_quit_confirm(self, command: Command) -> None:
+        if command in (Command.MOVE_LEFT, Command.MOVE_RIGHT):
+            self.quit_confirm.toggle()
+        elif command is Command.CANCEL:
+            self.mode = self._previous_mode
+        elif command is Command.CONFIRM:
+            if self.quit_confirm.yes_selected:
+                self.mode = AppMode.EXITING
+            else:
+                self.mode = self._previous_mode
+        elif command is Command.QUIT_REQUEST:
+            # Pressing quit again confirms exit outright.
+            self.mode = AppMode.EXITING
+
+    def _handle_name_entry(self, command: Command) -> None:
+        if command is Command.MOVE_LEFT:
+            self.name_entry.cursor_prev()
+        elif command is Command.MOVE_RIGHT:
+            self.name_entry.cursor_next()
+        elif command in (Command.ROTATE_CW, Command.SOFT_DROP):
+            self.name_entry.letter_down()
+        elif command in (Command.ROTATE_CCW, Command.HARD_DROP):
+            self.name_entry.letter_up()
+        elif command is Command.CONFIRM:
+            if self.name_entry.cursor < len(self.name_entry.letters) - 1:
+                self.name_entry.cursor_next()
+            else:
+                self.name_entry.committed = True
+        elif command is Command.CANCEL:
+            self.name_entry.committed = True
+        elif command is Command.QUIT_REQUEST:
+            self._open_quit_confirm()
+            return
+
+        if self.name_entry.committed:
+            saved = self.game.record_score_if_eligible(self.name_entry.name())
+            if not saved:
+                # Score may have stopped qualifying (e.g. external change); ignore.
+                self.game.score_recorded = True
+            self._refresh_highscores()
+            self.mode = AppMode.BOOT_HIGHSCORES

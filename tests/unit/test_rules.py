@@ -13,6 +13,7 @@ from petris.domain.rules import (
     hard_drop,
     hold_piece,
     lock_and_advance,
+    piece_is_resting,
     soft_drop,
     spawn_piece,
     try_move,
@@ -90,18 +91,28 @@ def test_soft_drop_awards_points_or_returns_false() -> None:
     assert not soft_drop(state)
 
 
-def test_hard_drop_locks_piece_and_spawns_next() -> None:
-    state, bag = _fresh_state()
+def test_hard_drop_positions_piece_at_ghost_row_without_locking() -> None:
+    state, _bag = _fresh_state()
     spawn_piece(state, PieceType.O)
-    cells = hard_drop(state, bag)
+    assert state.active is not None
+    cells = hard_drop(state)
     assert cells > 0
-    assert state.active is not None  # next piece spawned
+    assert state.active is not None  # still active, NOT locked
     assert state.score.score == 2 * cells
+    # The piece must now be resting on the floor.
+    assert piece_is_resting(state)
 
 
 def test_hard_drop_with_no_active_returns_zero() -> None:
-    state, bag = _fresh_state()
-    assert hard_drop(state, bag) == 0
+    state, _bag = _fresh_state()
+    assert hard_drop(state) == 0
+
+
+def test_piece_is_resting_false_when_no_active() -> None:
+    state, _bag = _fresh_state()
+    assert not piece_is_resting(state)
+    spawn_piece(state, PieceType.O)
+    assert not piece_is_resting(state)
 
 
 def test_lock_and_advance_with_no_active_returns_zero() -> None:

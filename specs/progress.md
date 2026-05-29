@@ -3,8 +3,8 @@
 This file is the canonical progress log for implementation work.
 
 ## Current Status
-- Overall: **v1 implementation complete and verified locally**
-- Last updated: 2026-05-29
+- Overall: **v1.1 arcade-polish features complete and verified locally**
+- Last updated: 2026-05-30
 
 ## Milestones
 1. Baseline and tooling — **Done**
@@ -42,17 +42,24 @@ This file is the canonical progress log for implementation work.
    - README updated with architecture, controls, run/test commands.
    - Specs (plan, progress, supporting notes) maintained under `specs/`.
 
+7. v1.1 Arcade polish features — **Done**
+   - Held-down soft drop: holding Down repeats the soft-drop command via the input adapter's custom auto-repeat (150 ms initial, 45 ms interval) for fast descent without bypassing rules.
+   - Hard-drop slide window: Space positions the piece at the ghost row but does NOT lock immediately. A short lock-delay window (`HARD_DROP_LOCK_DELAY_SECONDS = 0.18`) lets the player nudge left/right/rotate one or more cells. Pressing Down inside the window locks immediately; sliding the piece off its support cancels the pending lock.
+   - Quit confirmation: pressing Q from any screen opens a modal Quit dialog with Yes/No buttons. Left/Right toggles selection, Enter confirms, Esc cancels back to the previous mode. Pressing Q a second time inside the dialog force-exits.
+   - Boot/death high-score screen with 3-letter name entry: app boots into a high-score view (`AppMode.BOOT_HIGHSCORES`). After game-over, qualifying scores enter `AppMode.NAME_ENTRY` (arcade-style A-Z letter cycler with three slots). Non-qualifying scores return straight to the high-score view.
+
 ## Quality Gate Targets
 - Ruff lint: **Passing**
 - Black format check: **Passing**
 - Mypy type check (strict): **Passing**
-- Pytest unit + integration: **98/98 passing**
-- Coverage: **98.56% (>= 96% required)**
+- Pytest unit + integration: **129/129 passing**
+- Coverage: **96.43% (>= 96% required)**
 
 ## Progress Log
 - 2026-05-29: Added implementation plan, progress tracker, supporting docs, and initial README.
 - 2026-05-29: Implemented domain layer, application layer, infrastructure adapters, composition root.
 - 2026-05-29: Added full unit and integration test suite. Verified ruff, black, mypy, and pytest+coverage all pass locally inside `.venv`.
+- 2026-05-30: v1.1 arcade-polish pass — added `AppController` state machine and `AppMode`, `NameEntryState`, hard-drop lock-delay window, held-key auto-repeat, Q-quit confirmation dialog, and boot/death high-score screen with 3-letter name entry. New commands `QUIT_REQUEST`, `CONFIRM`, `CANCEL`. Renderer extended for the new screens. 129 tests pass at 96.43% coverage; ruff/black/mypy all clean.
 
 ## Risks and Watchlist
 - Pygame adapters are not unit-tested (omitted from coverage); manual smoke test recommended before any UI changes.

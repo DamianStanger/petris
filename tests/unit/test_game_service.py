@@ -7,6 +7,7 @@ from collections.abc import Mapping
 
 from petris.app.commands import Command
 from petris.app.game_service import GameService
+from petris.domain.tetromino import ActivePiece, PieceType
 
 
 class InMemoryHighscores:
@@ -64,11 +65,65 @@ def test_soft_drop_increments_score() -> None:
     assert service.state.score.score >= 0
 
 
-def test_hard_drop_locks_and_spawns_new_piece() -> None:
+def test_hard_drop_starts_lock_delay_window() -> None:
     service = _service()
     service.start_new_game()
     service.handle(Command.HARD_DROP)
+    # Piece is positioned at the bottom but NOT yet locked: a kick window is open.
+    assert service.lock_pending
+    assert service.lock_delay_remaining > 0
     assert service.state.active is not None
+
+
+def test_lock_delay_expires_and_locks_piece() -> None:
+    service = _service()
+    service.start_new_game()
+    spawned = service.state.active
+    service.handle(Command.HARD_DROP)
+    service.tick(1.0)  # well beyond the lock-delay window
+    assert not service.lock_pending
+    assert service.state.active is not None
+    # After locking, a new piece spawns at the top.
+    assert service.state.active is not spawned
+
+
+def test_soft_drop_during_lock_delay_locks_immediately() -> None:
+    service = _service()
+    service.start_new_game()
+    service.handle(Command.HARD_DROP)
+    assert service.lock_pending
+    service.handle(Command.SOFT_DROP)
+    assert not service.lock_pending
+
+
+def test_move_during_lock_delay_off_ledge_cancels_lock() -> None:
+    service = _service()
+    service.start_new_game()
+    bottom = service.state.board.height - 1
+    # Clear the floor, then fill only cols 5..9. The O piece at col=4
+    # rests on top of the ledge (col=5 is filled). Sliding left to col=3
+    # puts both cells of the piece over empty floor -> no longer resting.
+    for col in range(service.state.board.width):
+        service.state.board.cells[bottom][col] = None
+    for col in (5, 6, 7, 8, 9):
+        service.state.board.cells[bottom][col] = PieceType.I
+    service.state.active = ActivePiece(PieceType.O, row=bottom - 2, col=4)
+    service.lock_pending = True
+    service.lock_delay_remaining = 0.18
+    # O cells are at col+1, col+2 -> at col=4 the piece occupies cols 5,6 (on the ledge).
+    # Two MOVE_LEFTs takes it to cols 3,4 which sit over empty floor -> not resting.
+    service.handle(Command.MOVE_LEFT)
+    service.handle(Command.MOVE_LEFT)
+    assert not service.lock_pending
+
+
+def test_hold_disabled_during_lock_delay() -> None:
+    service = _service()
+    service.start_new_game()
+    service.handle(Command.HARD_DROP)
+    hold_before = service.state.hold
+    service.handle(Command.HOLD)
+    assert service.state.hold == hold_before
 
 
 def test_hold_command_changes_hold_slot() -> None:
@@ -152,3 +207,33 @@ def test_record_score_skips_when_score_does_not_qualify() -> None:
     service.state.game_over = True
     assert not service.record_score_if_eligible("Low")
     assert storage.saved is None
+
+
+def test_refresh_lock_pending_refreshes_window_when_still_resting() -> None:
+    service = _service()
+    service.start_new_game()
+    bottom = service.state.board.height - 1
+    for col in range(service.state.board.width):
+        service.state.board.cells[bottom][col] = None
+    service.state.active = ActivePiece(PieceType.O, row=bottom - 1, col=4)
+    service.lock_pending = True
+    service.lock_delay_remaining = 0.05
+    # MOVE_RIGHT keeps the piece on the floor -> still resting -> window refreshed.
+    service.handle(Command.MOVE_RIGHT)
+    assert service.lock_pending
+    assert service.lock_delay_remaining > 0.1
+
+
+def test_score_qualifies_true_when_game_over_and_high_score() -> None:
+    storage = InMemoryHighscores()
+    service = GameService(highscores=storage, rng=random.Random(0))
+    service.start_new_game()
+    service.state.score.score = 500
+    service.state.game_over = True
+    assert service.score_qualifies()
+
+
+def test_score_qualifies_false_when_not_game_over() -> None:
+    service = _service()
+    service.start_new_game()
+    assert not service.score_qualifies()

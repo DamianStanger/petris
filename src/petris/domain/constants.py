@@ -20,6 +20,10 @@ SOFT_DROP_POINTS_PER_CELL: int = 1
 HARD_DROP_POINTS_PER_CELL: int = 2
 LINES_PER_LEVEL: int = 10
 
+# Short window after a hard drop where the player can still nudge the piece
+# left/right or rotate it before it locks. Encourages quick "slide" finesse.
+HARD_DROP_LOCK_DELAY_SECONDS: float = 0.18
+
 # Gravity in seconds per cell drop, per level. Indexed by level (clamped to MAX_LEVEL).
 GRAVITY_SECONDS_PER_CELL: tuple[float, ...] = (
     1.000,  # 0

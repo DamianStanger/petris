@@ -70,9 +70,10 @@ def soft_drop(state: GameState) -> bool:
     return False
 
 
-def hard_drop(state: GameState, bag: SevenBag) -> int:
-    """Drop the active piece to the bottom, lock it, and spawn the next.
+def hard_drop(state: GameState) -> int:
+    """Drop the active piece to its ghost position and award hard-drop points.
 
+    Does NOT lock the piece; the caller decides when to call ``lock_and_advance``.
     Returns the number of cells the piece fell.
     """
     if state.active is None:
@@ -81,8 +82,14 @@ def hard_drop(state: GameState, bag: SevenBag) -> int:
     while try_move(state, 1, 0):
         cells += 1
     state.score.add_hard_drop(cells)
-    lock_and_advance(state, bag)
     return cells
+
+
+def piece_is_resting(state: GameState) -> bool:
+    """Return True if the active piece cannot move down any further."""
+    if state.active is None:
+        return False
+    return not state.board.can_place(state.active.moved(1, 0))
 
 
 def lock_and_advance(state: GameState, bag: SevenBag) -> int:

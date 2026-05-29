@@ -3,17 +3,21 @@
 A Python Tetris clone with clean layered architecture, file-based persistence, and strict quality gates.
 
 ## Status
-- v1 implementation complete.
-- 98 tests passing; 98.56% coverage (gate enforced at 96%).
+- v1.1 arcade-polish features complete.
+- 129 tests passing; 96.43% coverage (gate enforced at 96%).
 - Ruff, Black, Mypy all clean.
 
-## Features (v1)
+## Features (v1.1)
 - Single-player Tetris with the seven standard tetrominoes.
 - 7-bag randomization (deterministic with seeded RNG).
 - Hold piece, ghost piece, next-piece spawn flow.
 - Scoring with line clear, soft drop, hard drop, and level progression (up to level 20).
 - Local JSON persistence for configuration and highscores (no database).
 - Atomic file writes and safe recovery from missing or malformed JSON files.
+- Held-down soft drop — holding Down repeats at ~22 Hz for fast descent.
+- Hard-drop slide window — Space drops to the ghost row and gives a short (~180 ms) window to nudge left/right or rotate before locking. Pressing Down inside the window locks immediately; sliding off the support cancels the lock.
+- Quit confirmation — press Q from any screen to open a Yes/No dialog. Pressing Q a second time inside the dialog force-exits.
+- Boot/death high-score screen with arcade-style 3-letter name entry for qualifying scores.
 
 ## Out of Scope for v1 (YAGNI)
 - Multiplayer / networking.
@@ -75,17 +79,28 @@ python -m petris.main
 ```
 
 ## Default Controls
-| Action       | Key       |
-|--------------|-----------|
-| Move left    | Left      |
-| Move right   | Right     |
-| Soft drop    | Down      |
-| Hard drop    | Space     |
-| Rotate CW    | Up        |
-| Rotate CCW   | Z         |
-| Hold         | C         |
-| Pause        | P         |
-| Restart      | R         |
+| Action                    | Key            |
+|---------------------------|----------------|
+| Move left                 | Left           |
+| Move right                | Right          |
+| Soft drop / hold to fall  | Down           |
+| Hard drop (with slide)    | Space          |
+| Rotate CW                 | Up             |
+| Rotate CCW                | Z              |
+| Hold piece                | C              |
+| Pause / Resume            | P              |
+| Restart                   | R              |
+| Quit (opens confirmation) | Q              |
+| Confirm / Start game      | Enter          |
+| Cancel / Back             | Escape         |
+
+In the name-entry screen, Up/Z cycles a letter forward, Down cycles it back, Left/Right moves between the three slots, and Enter advances or confirms the final letter.
+
+## Screens
+- **Boot high-score screen** — shown when the game launches. Lists the top scores. Enter starts a new game; Q opens the quit dialog.
+- **Gameplay** — standard Tetris HUD with score, level, lines, hold, and the in-game controls hints.
+- **Quit dialog** — modal Yes/No confirmation reachable from any screen via Q.
+- **Name entry** — arcade-style three-letter input shown after a game-over that qualifies for the high-score list. Non-qualifying scores return straight to the boot high-score screen.
 
 Controls are stored in `config.json` and can be customized there.
 

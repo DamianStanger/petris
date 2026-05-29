@@ -17,3 +17,6 @@ class Command(str, Enum):
     HOLD = "hold"
     PAUSE = "pause"
     RESTART = "restart"
+    QUIT_REQUEST = "quit_request"
+    CONFIRM = "confirm"
+    CANCEL = "cancel"

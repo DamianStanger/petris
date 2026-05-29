@@ -118,3 +118,39 @@ Future-ready seams (minimal, not speculative):
 - Full quality gates passing in CI.
 - Coverage above 95% enforced by gate.
 - Documentation sufficient for setup, run, test, and contribution.
+
+## v1.1 — Arcade Polish (delivered)
+
+Goals: bring the play-feel and shell experience closer to a classic arcade Tetris, while preserving the layered architecture and quality gates.
+
+### Features
+1. Held-down soft drop.
+   - Holding the Down key continuously emits `SOFT_DROP` commands so the active piece falls quickly.
+   - Implemented in the `PygameInput` adapter via a custom auto-repeat (`REPEAT_INITIAL_MS = 150`, `REPEAT_INTERVAL_MS = 45`, repeated for Left/Right/Down). Domain rules remain unchanged.
+
+2. Hard-drop slide window.
+   - `HARD_DROP` (Space) repositions the piece at the ghost row but does NOT lock immediately.
+   - `GameService` tracks `lock_pending` and `lock_delay_remaining` (`HARD_DROP_LOCK_DELAY_SECONDS = 0.18`).
+   - During the window, Left/Right/Rotate are still accepted and re-evaluate whether the piece is resting; sliding it off the support cancels the pending lock. Pressing Down inside the window locks immediately. Hold is disabled while pending.
+   - New pure helper `petris.domain.rules.piece_is_resting(state)` underpins the check.
+
+3. Q-to-quit with confirmation.
+   - New command enum values: `QUIT_REQUEST`, `CONFIRM`, `CANCEL`.
+   - New `AppController` state machine with `AppMode` (`BOOT_HIGHSCORES`, `PLAYING`, `PAUSED`, `QUIT_CONFIRM`, `NAME_ENTRY`, `EXITING`).
+   - Q from any screen opens a modal Yes/No dialog. Left/Right toggles selection. Enter confirms. Esc cancels back to the previous mode. A second Q force-exits.
+
+4. Boot/death high-score screen with three-letter name entry.
+   - The app launches into `BOOT_HIGHSCORES` (loaded via the existing `HighscoreStorage`).
+   - On game-over, qualifying scores enter `NAME_ENTRY` (arcade-style three slot A-Z cycler in `petris.app.name_entry.NameEntryState`). Non-qualifying scores return straight to the boot high-score screen.
+   - On commit, `GameService.record_score_if_eligible(name)` persists the entry (idempotent via `score_recorded`).
+
+### Architecture impact
+- Domain: only minimal additions (`piece_is_resting`, `hard_drop` refactor to no longer auto-lock, new constant).
+- App: `AppController`, `NameEntryState`, new commands; `GameService` extended with lock-delay fields and a `score_qualifies()` helper.
+- Infra: `PygameInput` gains custom held-key repeat; `PygameRenderer` gains mode dispatch and three new screen renderers (highscores, quit dialog, name entry).
+- Composition root (`main.py`) drives `AppController` and exits on `controller.should_exit`.
+
+### Quality gate snapshot (post-v1.1)
+- 129 tests passing (unit + integration).
+- Coverage 96.43% (>= 96% gate).
+- Ruff, Black, Mypy all clean.

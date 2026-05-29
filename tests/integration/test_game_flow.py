@@ -15,10 +15,11 @@ def test_play_until_game_over_persists_highscore(tmp_path: Path) -> None:
     service = GameService(highscores=storage, rng=random.Random(123))
     service.start_new_game()
 
-    # Run a bounded loop alternating hard drops until the board fills up.
+    # Run a bounded loop alternating hard drops + lock-delay tick until the board fills up.
     safety = 0
-    while not service.state.game_over and safety < 500:
+    while not service.state.game_over and safety < 1000:
         service.handle(Command.HARD_DROP)
+        service.tick(1.0)  # expire the post-hard-drop lock delay
         safety += 1
     assert service.state.game_over
 
