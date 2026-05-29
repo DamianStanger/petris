@@ -18,10 +18,10 @@ class Difficulty(str, Enum):
 # gravity_factor multiplies the base interval; lower = faster falling pieces.
 # score_multiplier scales all earned points.
 _DIFFICULTY_PROFILES: dict[Difficulty, tuple[float, float]] = {
-    Difficulty.EASY: (1.5, 0.5),
-    Difficulty.NORMAL: (1.0, 1.0),
-    Difficulty.HARD: (0.6, 2.0),
-    Difficulty.INSANE: (0.35, 4.0),
+    Difficulty.EASY: (1.2, 0.5),
+    Difficulty.NORMAL: (0.8, 1.0),
+    Difficulty.HARD: (0.4, 2.0),
+    Difficulty.INSANE: (0.1, 4.0),
 }
 
 
