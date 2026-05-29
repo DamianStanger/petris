@@ -199,3 +199,35 @@ Goals: introduce arcade-style difficulty tiers and a global speedup so longer ga
 - 153 tests passing (unit + integration).
 - Coverage 96.66% (>= 96% gate).
 - Ruff, Black, Mypy all clean.
+
+## v1.4 — Name-entry fix + combo scoring multiplier (delivered)
+
+Goals: fix a usability bug in the name-entry screen and reward players for chaining line-clearing drops together, both numerically and visually.
+
+### Features
+1. Name entry controls cleaned up.
+   - Up (`ROTATE_CW`) cycles the current letter forward, Down (`SOFT_DROP`) cycles it backward.
+   - Left/Right move the cursor between the three slots and are now **clamped** at both ends — no more auto-commit when pressing Right at the last slot.
+   - Enter (`CONFIRM`) submits the whole name immediately. Esc (`CANCEL`) still skips saving and returns to the boot high-score screen.
+   - `NameEntryState.cursor_next` no longer auto-commits at the last slot; a new explicit `commit()` helper marks the state for submission.
+
+2. Combo scoring multiplier.
+   - New constant `COMBO_BONUS_PER_STEP = 50` in `domain/constants.py`.
+   - `ScoreState` gains `combo: int` (running streak total) and `last_combo_bonus: int` (debug/HUD readout). On each call to `add_line_clear(lines)`:
+     - If `lines == 0`, reset `combo` to 0 and award nothing.
+     - Otherwise, add `lines` to `combo` (so a triple clear jumps the combo by 3) and award `_scaled(50 * combo * (level + 1))` on top of the existing base line score.
+   - The bonus passes through the existing `_scaled()` helper, so it inherits the difficulty multiplier automatically.
+
+3. Glowing HUD combo display.
+   - `_draw_hud` now special-cases the `Combo` line. The text becomes `Combo: xN ****` where the sparkle count equals the combo value (capped at 12).
+   - When the combo is positive, the line is rendered through a new `_draw_glow_text` helper that draws the text in a bright yellow `(255, 240, 140)` as multiple offset ghost glyphs (the glow halo) and then the main accent-coloured text on top. The halo radius and alpha both scale with the combo value, and a small wall-clock pulse (`pygame.time.get_ticks()`) animates the brightness so the line shimmers each frame.
+
+### Architecture impact
+- Domain: `ScoreState.combo`, `ScoreState.last_combo_bonus`, and the rewritten `add_line_clear`. `COMBO_BONUS_PER_STEP` constant added. No new modules.
+- App: `NameEntryState.cursor_next` clamps and `commit()` is added. `AppController._handle_name_entry` rewired to the new key intents and a single-press `CONFIRM` submission.
+- Infra: `pygame_renderer.py` gains `_sparkles_for` and `_draw_glow_text`; `_draw_hud` rebuilt as a list of `(text, glow)` tuples so the combo line can be styled differently.
+
+### Quality gate snapshot (post-v1.4)
+- 159 tests passing (unit + integration).
+- Coverage 96.67% (>= 96% gate).
+- Ruff, Black, Mypy all clean.

@@ -3,7 +3,7 @@
 This file is the canonical progress log for implementation work.
 
 ## Current Status
-- Overall: **v1.3 natural-landing soft-lock window complete and verified locally**
+- Overall: **v1.4 name-entry fix + combo scoring multiplier with glowing HUD readout complete and verified locally**
 - Last updated: 2026-05-29
 
 ## Milestones
@@ -56,12 +56,22 @@ This file is the canonical progress log for implementation work.
    - Highscore entries gain optional `level` and `difficulty` fields. `insert(..., level=, difficulty=)` records them and `filter_by_difficulty(entries, difficulty | None)` powers the boot-screen filter (All + each difficulty).
    - Renderer additions: difficulty selector screen, in-HUD difficulty/speed-tier/time display, level + difficulty columns on the high-score screen with the active filter label.
 
+9. v1.3 Natural-gravity soft-lock window — **Done**
+   - New constant `SOFT_LOCK_DELAY_SECONDS = 0.5` for natural landings (longer than the 0.18s hard-drop slide window).
+   - `apply_gravity` no longer auto-locks; locking is owned entirely by `GameService.tick`, which opens a soft-lock window whenever the active piece is resting on its support (already at rest at the start of the tick, or just touched down after gravity ran).
+   - Service tracks `_active_lock_window` per window so nudges inside the window refresh to the original length (hard-drop refreshes stay short; soft-lock refreshes stay generous). A nudge that slides the piece off its support cancels the pending lock.
+
+10. v1.4 Name-entry fix + combo scoring + glow — **Done**
+    - Name-entry controls reworked so Up/Down scroll the alphabet, Left/Right move the cursor (clamped, no auto-commit), Enter submits, Esc cancels. `NameEntryState.cursor_next` no longer auto-commits at the last slot; added an explicit `commit()` helper. Renderer hint updated.
+    - Combo scoring multiplier added: `ScoreState.combo` accumulates the total lines cleared in the current streak (a single clear of N lines bumps the combo by N, multiple clears in a row keep adding). Each clearing lock now awards `50 × combo × (level + 1)` on top of the existing line-clear base, scaled by the difficulty multiplier. A non-clearing lock resets the combo to 0. Constant: `COMBO_BONUS_PER_STEP = 50`.
+    - HUD `Combo: xN` line shows a sparkle trail (`*` characters, capped at 12) whose length grows with the combo. When the combo is positive, the line is drawn with a pulsing yellow halo (multi-offset ghost glyphs) whose alpha and radius scale with the combo value.
+
 ## Quality Gate Targets
 - Ruff lint: **Passing**
 - Black format check: **Passing**
 - Mypy type check (strict): **Passing**
-- Pytest unit + integration: **153/153 passing**
-- Coverage: **96.66% (>= 96% required)**
+- Pytest unit + integration: **159/159 passing**
+- Coverage: **96.67% (>= 96% required)**
 
 ## Progress Log
 - 2026-05-29: Added implementation plan, progress tracker, supporting docs, and initial README.
@@ -70,6 +80,7 @@ This file is the canonical progress log for implementation work.
 - 2026-05-30: v1.1 arcade-polish pass — added `AppController` state machine and `AppMode`, `NameEntryState`, hard-drop lock-delay window, held-key auto-repeat, Q-quit confirmation dialog, and boot/death high-score screen with 3-letter name entry. New commands `QUIT_REQUEST`, `CONFIRM`, `CANCEL`. Renderer extended for the new screens. 129 tests pass at 96.43% coverage; ruff/black/mypy all clean.
 - 2026-05-29: v1.2 difficulty pass — added `Difficulty` enum, boot-screen difficulty selector (`AppMode.DIFFICULTY_SELECT`), per-difficulty gravity factor and score multiplier, 30-second progressive speedup, level + difficulty fields and filtering on high scores, expanded HUD and high-score screen. 150 tests pass at 96.81% coverage; ruff/black/mypy all clean.
 - 2026-05-29: v1.3 natural-landing soft-lock window — added `SOFT_LOCK_DELAY_SECONDS = 0.5`; decoupled `apply_gravity` from auto-locking so the service can open a soft-lock window when a piece touches down by gravity (or sits resting at the start of a tick). Window length is tracked per-window so nudges refresh to the original length (hard-drop slide stays 0.18s, natural landing 0.5s). 153 tests pass at 96.66% coverage; ruff/black/mypy all clean.
+- 2026-05-29: v1.4 name-entry controls + combo scoring multiplier with glowing HUD — fixed name entry so Up/Down scroll the alphabet, Left/Right move the cursor (clamped), Enter submits immediately. Added `COMBO_BONUS_PER_STEP = 50` and a combo system on `ScoreState`: every clearing lock adds the number of lines cleared to a running `combo` and awards `50 × combo × (level + 1)` (scaled by difficulty multiplier) on top of the base line score; non-clearing locks reset it. HUD `Combo` line now shows a sparkle trail and a pulsing halo whose strength grows with the combo. 159 tests pass at 96.67% coverage; ruff/black/mypy all clean.
 
 ## Risks and Watchlist
 - Pygame adapters are not unit-tested (omitted from coverage); manual smoke test recommended before any UI changes.

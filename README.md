@@ -5,14 +5,15 @@ A Python Tetris clone with clean layered architecture, file-based persistence, a
 ## Status
 - v1.2 difficulty + speedup features complete.
 - v1.3 natural-landing soft-lock window complete.
-- 153 tests passing; 96.66% coverage (gate enforced at 96%).
+- v1.4 fixed name-entry controls, combo scoring multiplier with glowing HUD readout.
+- 159 tests passing; 96.67% coverage (gate enforced at 96%).
 - Ruff, Black, Mypy all clean.
 
-## Features (v1.2)
+## Features (v1.4)
 - Single-player Tetris with the seven standard tetrominoes.
 - 7-bag randomization (deterministic with seeded RNG).
 - Hold piece, ghost piece, next-piece spawn flow.
-- Scoring with line clear, soft drop, hard drop, and level progression (up to level 20).
+- **Scoring** — see the [Scoring](#scoring) section below for the full breakdown of base line clear values, soft/hard-drop bonuses, difficulty multiplier, and the combo system.
 - Local JSON persistence for configuration and highscores (no database).
 - Atomic file writes and safe recovery from missing or malformed JSON files.
 - Held-down soft drop — holding Down repeats at ~22 Hz for fast descent.
@@ -23,6 +24,7 @@ A Python Tetris clone with clean layered architecture, file-based persistence, a
 - **Difficulty selector** — choose **Easy**, **Normal**, **Hard**, or **Insane** before starting a game. Harder difficulties drop pieces faster and award proportionally bigger scores.
 - **Progressive speedup** — every 30 seconds of play, gravity gets a little faster (multiplied by 0.9), stacking on top of level + difficulty speed.
 - **High-score level + difficulty** — entries record the level reached and the difficulty played. The boot high-score screen has a filter (All / Easy / Normal / Hard / Insane) so you can see the overall champions and the champions per difficulty.
+- **Combo scoring multiplier** — every consecutive lock that clears at least one line grows a `combo` counter (it jumps by the number of lines cleared, so a triple clear bumps the combo straight to 3). Each clearing lock awards a combo bonus on top of the base line-clear points. A lock that clears no lines resets the combo to 0. The HUD shows `Combo: xN` followed by a row of sparkles whose length grows with the combo, and when the combo is active the line is drawn with a pulsing yellow halo that gets brighter and wider as the combo climbs.
 
 ## Out of Scope for v1 (YAGNI)
 - Multiplayer / networking.
@@ -99,7 +101,38 @@ python -m petris.main
 | Confirm / Start game      | Enter          |
 | Cancel / Back             | Escape         |
 
-In the name-entry screen, Up/Z cycles a letter forward, Down cycles it back, Left/Right moves between the three slots, and Enter advances or confirms the final letter.
+In the name-entry screen, **Up** cycles the current letter forward (A→B→…), **Down** cycles it backward, **Left/Right** move between the three slots (clamped — no auto-commit), and **Enter** submits the name. Escape skips saving and returns to the boot screen.
+
+## Scoring
+
+Every point earned in Petris flows through the following pipeline:
+
+1. **Base value.** Line clears use the classic Tetris table, multiplied by `level + 1`:
+   - 1 line — 100 × (level + 1)
+   - 2 lines — 300 × (level + 1)
+   - 3 lines — 500 × (level + 1)
+   - 4 lines (Tetris) — 800 × (level + 1)
+
+   Soft drop awards 1 point per row dropped while Down is held; hard drop awards 2 points per row dropped on Space.
+
+2. **Combo bonus.** Every lock that clears ≥ 1 line extends a `combo` counter by the number of lines cleared (so clearing 3 at once jumps it straight to 3, and clearing 1×3 across three drops also ends at 3). On every such lock the combo bonus is:
+
+   `combo_bonus = 50 × combo × (level + 1)`
+
+   The combo bonus is added on top of the base line value. A lock that clears no lines resets the combo to 0.
+
+3. **Difficulty multiplier.** All earned points (base line clear, combo bonus, soft drop, hard drop) are scaled by the chosen difficulty’s `score_multiplier`:
+
+   | Difficulty | Gravity factor | Score multiplier |
+   |------------|----------------|------------------|
+   | Easy       | 1.5× slower     | 0.5×              |
+   | Normal     | 1.0×            | 1.0×              |
+   | Hard       | 0.6× faster     | 2.0×              |
+   | Insane     | 0.35× faster    | 4.0×              |
+
+For example, on Normal at level 0 a triple clear that extends a combo from 2 to 5 awards `500 + 50×5×1 = 750` points. On Hard the same clear awards `750 × 2 = 1500` points.
+
+The HUD shows the live combo as `Combo: xN` with a sparkle trail; the line pulses brighter and wider for larger combos.
 
 ## Screens
 - **Boot high-score screen** — shown when the game launches. Lists the top scores with their level and difficulty. Left/Right cycles the filter (All / Easy / Normal / Hard / Insane). Enter opens the difficulty selector; Q opens the quit dialog.
