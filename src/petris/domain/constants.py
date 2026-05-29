@@ -28,7 +28,9 @@ COMBO_BONUS_PER_STEP: int = 50
 
 # Short window after a hard drop where the player can still nudge the piece
 # left/right or rotate it before it locks. Encourages quick "slide" finesse.
-HARD_DROP_LOCK_DELAY_SECONDS: float = 0.18
+# Matched to the natural-landing soft-lock window so the slide feel is
+# consistent whether the piece arrived by hard drop or by gravity.
+HARD_DROP_LOCK_DELAY_SECONDS: float = 0.5
 
 # Longer, classic-Tetris-style window for natural gravity landings. When a piece
 # touches down on its own, the player gets a brief moment to slide or rotate it
