@@ -102,24 +102,58 @@ class PygameRenderer:
     def _draw_hud(self, state: GameState, paused: bool) -> None:
         x = BOARD_WIDTH * CELL_SIZE + 12
         speed_tier = int(state.elapsed_seconds // SPEEDUP_INTERVAL_SECONDS)
-        lines = [
-            f"Score: {state.score.score}",
-            f"Level: {state.score.level}",
-            f"Lines: {state.score.lines_cleared}",
-            f"Diff:  {state.difficulty.value}",
-            f"Speed: +{speed_tier}",
-            f"Time:  {int(state.elapsed_seconds)}s",
-            f"Hold:  {state.hold.value if state.hold else '-'}",
-            f"Combo: x{max(state.score.combo, 0)}",
-            "",
-            "Q: quit",
-            "P: pause",
+        combo = max(state.score.combo, 0)
+        sparkles = self._sparkles_for(combo)
+        combo_line = f"Combo: x{combo} {sparkles}".rstrip()
+        lines: list[tuple[str, bool]] = [
+            (f"Score: {state.score.score}", False),
+            (f"Level: {state.score.level}", False),
+            (f"Lines: {state.score.lines_cleared}", False),
+            (f"Diff:  {state.difficulty.value}", False),
+            (f"Speed: +{speed_tier}", False),
+            (f"Time:  {int(state.elapsed_seconds)}s", False),
+            (f"Hold:  {state.hold.value if state.hold else '-'}", False),
+            (combo_line, combo > 0),
+            ("", False),
+            ("Q: quit", False),
+            ("P: pause", False),
         ]
         if paused:
-            lines.append("[PAUSED]")
-        for index, line in enumerate(lines):
-            surface = self._font.render(line, True, TEXT_COLOR)
-            self._surface.blit(surface, (x, 12 + index * 22))
+            lines.append(("[PAUSED]", False))
+        for index, (line, glow) in enumerate(lines):
+            y = 12 + index * 22
+            if glow:
+                self._draw_glow_text(line, x, y, combo)
+            else:
+                surface = self._font.render(line, True, TEXT_COLOR)
+                self._surface.blit(surface, (x, y))
+
+    @staticmethod
+    def _sparkles_for(combo: int) -> str:
+        """Return a sparkle string whose length grows with the combo value."""
+        if combo <= 0:
+            return ""
+        # More sparkles for bigger combos, but cap so the HUD stays readable.
+        return "*" * min(combo, 12)
+
+    def _draw_glow_text(self, text: str, x: int, y: int, intensity: int) -> None:
+        """Render ``text`` with a pulsing halo whose strength scales with ``intensity``."""
+        # Pulse 0..7 from the wall clock so the glow shimmers each frame.
+        pulse = (pygame.time.get_ticks() // 90) % 8
+        base_alpha = min(255, 110 + intensity * 12 + pulse * 8)
+        glow_radius = 1 + min(3, intensity // 2)
+        glow_color = (255, 240, 140)
+        halo = self._font.render(text, True, glow_color)
+        for dx in range(-glow_radius, glow_radius + 1):
+            for dy in range(-glow_radius, glow_radius + 1):
+                if dx == 0 and dy == 0:
+                    continue
+                ghost = halo.copy()
+                falloff = (abs(dx) + abs(dy)) or 1
+                ghost.set_alpha(max(20, base_alpha // (falloff + 1)))
+                self._surface.blit(ghost, (x + dx, y + dy))
+        main = self._font.render(text, True, ACCENT_COLOR)
+        self._surface.blit(main, (x, y))
 
     def _draw_highscores(
         self,

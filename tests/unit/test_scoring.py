@@ -14,18 +14,20 @@ from petris.domain.scoring import (
 )
 
 
-def test_single_line_clear_awards_base_points() -> None:
+def test_single_line_clear_awards_base_points_plus_combo_bonus() -> None:
     state = ScoreState()
     points = state.add_line_clear(1)
-    assert points == 100
-    assert state.score == 100
+    # base 100 + combo bonus (50 * 1 * 1) = 150 on the very first clear.
+    assert points == 150
+    assert state.score == 150
     assert state.lines_cleared == 1
 
 
 def test_tetris_clear_scales_with_level() -> None:
     state = ScoreState(level=2)
     points = state.add_line_clear(4)
-    assert points == 800 * 3
+    # base 800 * (level+1)=3 = 2400; combo bonus 50 * 4 * 3 = 600.
+    assert points == 2400 + 600
     assert state.score == points
 
 
@@ -45,7 +47,8 @@ def test_zero_line_clear_returns_zero() -> None:
 
 def test_unusual_line_count_falls_back_to_tetris_score() -> None:
     state = ScoreState()
-    assert state.add_line_clear(7) == 800
+    # Base 800 (tetris fallback) + combo bonus 50 * 7 * 1 = 350.
+    assert state.add_line_clear(7) == 800 + 350
 
 
 def test_soft_and_hard_drop_points() -> None:
@@ -82,8 +85,9 @@ def test_level_clamps_at_max() -> None:
 def test_score_multiplier_scales_line_clear() -> None:
     state = ScoreState(score_multiplier=2.0)
     points = state.add_line_clear(1)
-    assert points == 200  # 100 base * 2 multiplier
-    assert state.score == 200
+    # base 100 * 2 = 200; combo bonus 50 * 1 * 1 * 2 = 100.
+    assert points == 300
+    assert state.score == 300
 
 
 def test_score_multiplier_scales_drop_points() -> None:
@@ -114,49 +118,60 @@ def test_current_gravity_combines_difficulty_and_speedup() -> None:
     assert after_speedup < base
 
 
-def test_combo_starts_inactive_and_first_clear_adds_no_combo_bonus() -> None:
+def test_combo_starts_at_zero_and_first_clear_sets_it_to_lines_cleared() -> None:
     state = ScoreState()
-    assert state.combo == -1
-    points = state.add_line_clear(1)
     assert state.combo == 0
-    assert state.last_combo_bonus == 0
-    assert points == 100  # base only
-
-
-def test_successive_clearing_locks_grow_combo_bonus() -> None:
-    state = ScoreState()
-    state.add_line_clear(1)  # combo -> 0, no bonus
-    points_second = state.add_line_clear(1)  # combo -> 1, +50 * 1 * 1 = 50 bonus
+    points = state.add_line_clear(1)
+    # First clear: combo -> 1, bonus = 50 * 1 * (level+1) = 50.
     assert state.combo == 1
     assert state.last_combo_bonus == 50
-    assert points_second == 100 + 50
-    points_third = state.add_line_clear(1)  # combo -> 2, +50 * 2 * 1 = 100 bonus
-    assert state.combo == 2
-    assert state.last_combo_bonus == 100
-    assert points_third == 100 + 100
+    assert points == 100 + 50
+
+
+def test_multi_line_clear_jumps_combo_by_line_count() -> None:
+    state = ScoreState()
+    points = state.add_line_clear(3)
+    # Combo jumps straight to 3 because 3 lines cleared at once.
+    assert state.combo == 3
+    # bonus = 50 * 3 * 1 = 150.
+    assert state.last_combo_bonus == 150
+    assert points == 500 + 150  # base 500 for triple + 150 combo
+
+
+def test_successive_clearing_locks_accumulate_combo() -> None:
+    state = ScoreState()
+    state.add_line_clear(1)  # combo -> 1, +50
+    points_second = state.add_line_clear(2)  # combo -> 3, +50*3=150
+    assert state.combo == 3
+    assert state.last_combo_bonus == 150
+    assert points_second == 300 + 150
+    points_third = state.add_line_clear(1)  # combo -> 4, +50*4=200
+    assert state.combo == 4
+    assert state.last_combo_bonus == 200
+    assert points_third == 100 + 200
 
 
 def test_combo_resets_when_a_lock_clears_no_lines() -> None:
     state = ScoreState()
     state.add_line_clear(2)
     state.add_line_clear(1)
-    assert state.combo == 1
+    assert state.combo == 3
     state.add_line_clear(0)  # non-clearing lock breaks the streak
-    assert state.combo == -1
-    assert state.last_combo_bonus == 0
-    # Next clear starts a fresh streak with no bonus.
-    points = state.add_line_clear(1)
     assert state.combo == 0
-    assert points == 100
+    assert state.last_combo_bonus == 0
+    # Next clear starts a fresh streak at the line count just cleared.
+    points = state.add_line_clear(1)
+    assert state.combo == 1
+    assert points == 100 + 50
 
 
 def test_combo_bonus_scales_with_level_and_multiplier() -> None:
     state = ScoreState(level=2, score_multiplier=2.0)
     # Push lines_cleared high enough that level stays at 2 across calls.
     state.lines_cleared = 20
-    state.add_line_clear(1)  # first clear, no combo bonus
+    state.add_line_clear(1)  # combo -> 1, bonus = 50*1*3*2 = 300
     points = state.add_line_clear(1)
     # base = 100 * (level+1) * mult = 100 * 3 * 2 = 600
-    # combo = 50 * 1 * 3 * 2 = 300
-    assert points == 600 + 300
-    assert state.last_combo_bonus == 300
+    # combo -> 2, combo_points = 50 * 2 * 3 * 2 = 600
+    assert points == 600 + 600
+    assert state.last_combo_bonus == 600

@@ -24,9 +24,11 @@ class ScoreState:
     lines_cleared: int = 0
     level: int = 0
     score_multiplier: float = 1.0
-    # Number of consecutive prior locks that cleared at least one line. -1 means
-    # no streak is active (the next clear starts a new streak at 0).
-    combo: int = -1
+    # Running combo total: the sum of lines cleared across every consecutive
+    # clearing lock. 0 means no streak is active. A non-clearing lock resets it.
+    # A 3-line clear bumps the combo by 3 (so clearing many lines at once is
+    # rewarded more heavily than the same lines spread across multiple drops).
+    combo: int = 0
     last_combo_bonus: int = 0
 
     def _scaled(self, points: int) -> int:
@@ -35,21 +37,18 @@ class ScoreState:
     def add_line_clear(self, lines: int) -> int:
         """Apply line clear scoring and level progression. Returns points added.
 
-        Also maintains the combo counter: every call represents one lock. Locks
-        that clear lines extend the streak (and award an escalating bonus on
-        the 2nd, 3rd, ... successive clearing lock); locks that clear nothing
-        reset the streak.
+        Combo behaviour: each clearing lock adds ``lines`` to the running combo
+        counter and awards a bonus proportional to the new combo total. A lock
+        that clears no lines resets the combo to 0.
         """
         if lines <= 0:
-            self.combo = -1
+            self.combo = 0
             self.last_combo_bonus = 0
             return 0
         base = LINE_SCORES.get(lines, LINE_SCORES[4])
         base_points = self._scaled(base * (self.level + 1))
-        self.combo += 1
-        combo_points = 0
-        if self.combo > 0:
-            combo_points = self._scaled(COMBO_BONUS_PER_STEP * self.combo * (self.level + 1))
+        self.combo += lines
+        combo_points = self._scaled(COMBO_BONUS_PER_STEP * self.combo * (self.level + 1))
         self.last_combo_bonus = combo_points
         points = base_points + combo_points
         self.score += points
