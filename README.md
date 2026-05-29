@@ -6,13 +6,14 @@ A Python Tetris clone with clean layered architecture, file-based persistence, a
 - v1.2 difficulty + speedup features complete.
 - v1.3 natural-landing soft-lock window complete.
 - v1.4 fixed name-entry controls, combo scoring multiplier with glowing HUD readout.
+- v1.5 next-piece preview in the HUD and Up-key swap with the upcoming piece.
 - 159 tests passing; 96.67% coverage (gate enforced at 96%).
 - Ruff, Black, Mypy all clean.
 
-## Features (v1.4)
+## Features (v1.5)
 - Single-player Tetris with the seven standard tetrominoes.
 - 7-bag randomization (deterministic with seeded RNG).
-- Hold piece, ghost piece, next-piece spawn flow.
+- Hold piece, ghost piece, next-piece preview in the HUD, and swap-with-next on Up (blocked when the upcoming piece would collide at the current location).
 - **Scoring** — see the [Scoring](#scoring) section below for the full breakdown of base line clear values, soft/hard-drop bonuses, difficulty multiplier, and the combo system.
 - Local JSON persistence for configuration and highscores (no database).
 - Atomic file writes and safe recovery from missing or malformed JSON files.
@@ -95,6 +96,7 @@ python -m petris.main
 | Rotate CW                 | Up             |
 | Rotate CCW                | Z              |
 | Hold piece                | C              |
+| Swap with next piece      | Enter          |
 | Pause / Resume            | P              |
 | Restart                   | R              |
 | Quit (opens confirmation) | Q              |

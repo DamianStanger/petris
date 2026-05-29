@@ -231,3 +231,36 @@ Goals: fix a usability bug in the name-entry screen and reward players for chain
 - 159 tests passing (unit + integration).
 - Coverage 96.67% (>= 96% gate).
 - Ruff, Black, Mypy all clean.
+
+## v1.5 — Next-piece preview + swap-with-next (delivered)
+
+### Goals
+1. Show the upcoming tetromino in the top-right HUD area so the player can plan ahead.
+2. Allow the player to swap the active piece with the next piece in-place using the Up arrow key. The swap must be rejected when the upcoming piece would not fit at the active piece's current row/column (rotation reset to 0).
+
+### Changes
+1. Domain queue + swap.
+   - `GameState` gains `next: PieceType | None = None`.
+   - New helper `_spawn_from_queue(state, bag)` lazily primes `state.next` (if `None`), spawns that type via `spawn_piece`, then refills `state.next` from the bag. Used by `lock_and_advance`, the no-hold branch of `hold_piece`, and `GameService.start_new_game` so the queue stays consistent.
+   - New function `swap_with_next(state) -> bool` swaps `state.active.piece_type` with `state.next` at the active piece's current row/col with rotation reset to 0, checking `board.can_place` first. Returns False (no-op) when there's no active or queued piece, the game is over, or the swap would collide.
+
+2. Command + service wiring.
+   - New `Command.SWAP_NEXT = "swap_next"`.
+   - `GameService.handle` adds an `elif` for `SWAP_NEXT` that runs only when no lock is pending; on a successful swap it calls `_refresh_lock_pending()` so the soft-lock window is recomputed for the new shape.
+
+3. Input rebinding.
+   - `DEFAULT_KEY_MAP` keeps **Up = `ROTATE_CW`**. Enter (`K_RETURN`/`K_KP_ENTER`) remains globally bound to `CONFIRM`; the `AppController._handle_playing` branch translates `CONFIRM` into `Command.SWAP_NEXT` so Enter triggers the swap during play while menus continue to use Enter as their confirm key.
+   - `AppController._handle_name_entry` still maps `ROTATE_CW` to `name_entry.letter_up` (the v1.4 alphabet-scroll behaviour).
+
+4. HUD preview.
+   - `pygame_renderer._draw_hud` now calls a new `_draw_next_preview(next_type, x, y)` first, which draws a "NEXT" label and a 4×2 cell panel showing `piece_cells(state.next, 0)` filled with `COLORS[state.next]`. The remaining HUD text starts below the preview panel.
+
+### Architecture impact
+- Domain: new `GameState.next`, helper `_spawn_from_queue`, public `swap_with_next`. Existing call sites refactored to use the queue.
+- App: new `Command.SWAP_NEXT`, service handler branch, name-entry mapping update. No new modules.
+- Infra: `pygame_input.py` key map updated; `pygame_renderer.py` gains `_draw_next_preview` and shifts other HUD lines below it.
+
+### Quality gate snapshot (post-v1.5)
+- 163 tests passing (unit + integration).
+- Coverage 96.11% (>= 96% gate).
+- Ruff, Black, Mypy all clean.

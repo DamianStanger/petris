@@ -21,6 +21,7 @@ from petris.domain.rules import (
     piece_is_resting,
     soft_drop,
     spawn_piece,
+    swap_with_next,
     try_move,
     try_rotate,
 )
@@ -53,7 +54,12 @@ class GameService:
         self.lock_pending = False
         self.lock_delay_remaining = 0.0
         self._active_lock_window = 0.0
-        spawn_piece(self.state, self.bag.next_piece())
+        # Prime the next-piece queue and spawn the first piece from it so the
+        # HUD preview is accurate from frame 1.
+        self.state.next = self.bag.next_piece()
+        upcoming = self.state.next
+        self.state.next = self.bag.next_piece()
+        spawn_piece(self.state, upcoming)
 
     def handle(self, command: Command) -> None:  # noqa: PLR0912
         """Process a player command."""
@@ -86,6 +92,8 @@ class GameService:
             self._begin_hard_drop()
         elif command is Command.HOLD and not self.lock_pending:
             hold_piece(self.state, self.bag)
+        elif command is Command.SWAP_NEXT and not self.lock_pending and swap_with_next(self.state):
+            self._refresh_lock_pending()
 
     def _begin_hard_drop(self) -> None:
         hard_drop(self.state)

@@ -25,6 +25,9 @@ class GameState:
     time_since_gravity: float = 0.0
     difficulty: Difficulty = Difficulty.NORMAL
     elapsed_seconds: float = 0.0
+    # Type of the piece that will spawn next (shown in the HUD preview and used
+    # by the swap-with-next command). Populated lazily by ``_spawn_from_queue``.
+    next: PieceType | None = None
 
 
 def spawn_piece(state: GameState, piece_type: PieceType) -> bool:
@@ -95,6 +98,36 @@ def piece_is_resting(state: GameState) -> bool:
     return not state.board.can_place(state.active.moved(1, 0))
 
 
+def _spawn_from_queue(state: GameState, bag: SevenBag) -> bool:
+    """Spawn the queued ``state.next`` piece and refill the queue from ``bag``.
+
+    Initialises ``state.next`` on first use so callers don't need to prime it.
+    """
+    if state.next is None:
+        state.next = bag.next_piece()
+    upcoming = state.next
+    state.next = bag.next_piece()
+    return spawn_piece(state, upcoming)
+
+
+def swap_with_next(state: GameState) -> bool:
+    """Swap the active piece's type with ``state.next``, keeping board position.
+
+    Rotation is reset to 0. Returns False (no-op) if there is no active or
+    queued piece, if the game is over, or if the swapped piece would collide at
+    the current location.
+    """
+    if state.active is None or state.next is None or state.game_over:
+        return False
+    candidate = ActivePiece(state.next, state.active.row, state.active.col)
+    if not state.board.can_place(candidate):
+        return False
+    old_type = state.active.piece_type
+    state.active = candidate
+    state.next = old_type
+    return True
+
+
 def lock_and_advance(state: GameState, bag: SevenBag) -> int:
     """Lock the active piece, clear lines, and spawn the next piece.
 
@@ -106,7 +139,7 @@ def lock_and_advance(state: GameState, bag: SevenBag) -> int:
     state.active = None
     cleared = state.board.clear_full_lines()
     state.score.add_line_clear(cleared)
-    spawn_piece(state, bag.next_piece())
+    _spawn_from_queue(state, bag)
     return cleared
 
 
@@ -147,7 +180,7 @@ def hold_piece(state: GameState, bag: SevenBag) -> bool:
     if state.hold is None:
         state.hold = current_type
         state.active = None
-        spawn_piece(state, bag.next_piece())
+        _spawn_from_queue(state, bag)
     else:
         swapped = state.hold
         state.hold = current_type

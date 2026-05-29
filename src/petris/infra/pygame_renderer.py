@@ -10,7 +10,7 @@ from petris.app.app_controller import AppController, AppMode
 from petris.domain.constants import BOARD_HEIGHT, BOARD_WIDTH, SPEEDUP_INTERVAL_SECONDS
 from petris.domain.difficulty import Difficulty
 from petris.domain.rules import GameState, ghost_row
-from petris.domain.tetromino import PieceType
+from petris.domain.tetromino import PieceType, piece_cells
 
 CELL_SIZE = 28
 HUD_WIDTH = 240
@@ -101,6 +101,9 @@ class PygameRenderer:
 
     def _draw_hud(self, state: GameState, paused: bool) -> None:
         x = BOARD_WIDTH * CELL_SIZE + 12
+        # Draw the next-piece preview at the top of the HUD; HUD text starts below it.
+        next_panel_height = self._draw_next_preview(state.next, x, 12)
+        text_origin_y = 12 + next_panel_height + 8
         speed_tier = int(state.elapsed_seconds // SPEEDUP_INTERVAL_SECONDS)
         combo = max(state.score.combo, 0)
         sparkles = self._sparkles_for(combo)
@@ -121,12 +124,35 @@ class PygameRenderer:
         if paused:
             lines.append(("[PAUSED]", False))
         for index, (line, glow) in enumerate(lines):
-            y = 12 + index * 22
+            y = text_origin_y + index * 22
             if glow:
                 self._draw_glow_text(line, x, y, combo)
             else:
                 surface = self._font.render(line, True, TEXT_COLOR)
                 self._surface.blit(surface, (x, y))
+
+    def _draw_next_preview(self, next_type: PieceType | None, x: int, y: int) -> int:
+        """Draw the upcoming-piece preview block and return the panel's pixel height."""
+        label = self._font.render("NEXT", True, ACCENT_COLOR)
+        self._surface.blit(label, (x, y))
+        cell_px = 16
+        grid_rows, grid_cols = 2, 4
+        panel_top = y + label.get_height() + 4
+        panel_rect = pygame.Rect(x, panel_top, grid_cols * cell_px + 8, grid_rows * cell_px + 8)
+        pygame.draw.rect(self._surface, PANEL_COLOR, panel_rect)
+        pygame.draw.rect(self._surface, GRID_COLOR, panel_rect, 1)
+        if next_type is not None:
+            offsets = piece_cells(next_type, 0)
+            color = COLORS[next_type]
+            for r, c in offsets:
+                cell = pygame.Rect(
+                    panel_rect.left + 4 + c * cell_px,
+                    panel_rect.top + 4 + r * cell_px,
+                    cell_px - 1,
+                    cell_px - 1,
+                )
+                pygame.draw.rect(self._surface, color, cell)
+        return label.get_height() + 4 + panel_rect.height
 
     @staticmethod
     def _sparkles_for(combo: int) -> str:

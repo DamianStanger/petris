@@ -15,6 +15,7 @@ class Command(str, Enum):
     SOFT_DROP = "soft_drop"
     HARD_DROP = "hard_drop"
     HOLD = "hold"
+    SWAP_NEXT = "swap_next"
     PAUSE = "pause"
     RESTART = "restart"
     QUIT_REQUEST = "quit_request"

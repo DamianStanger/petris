@@ -152,6 +152,10 @@ class AppController:
             if self.game.paused:
                 self.mode = AppMode.PAUSED
             return
+        # Enter (CONFIRM) doubles as the swap-with-next shortcut during play.
+        if command is Command.CONFIRM:
+            self.game.handle(Command.SWAP_NEXT)
+            return
         self.game.handle(command)
         if self.game.state.game_over:
             self._enter_post_game()
@@ -187,6 +191,7 @@ class AppController:
         elif command is Command.SOFT_DROP:
             self.name_entry.letter_down()
         elif command is Command.ROTATE_CW:
+            # Up key in name-entry mode scrolls the alphabet forward.
             self.name_entry.letter_up()
         elif command is Command.CONFIRM or command is Command.CANCEL:
             self.name_entry.commit()

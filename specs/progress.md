@@ -3,7 +3,7 @@
 This file is the canonical progress log for implementation work.
 
 ## Current Status
-- Overall: **v1.4 name-entry fix + combo scoring multiplier with glowing HUD readout complete and verified locally**
+- Overall: **v1.5 next-piece preview + swap-with-next on Up complete and verified locally**
 - Last updated: 2026-05-29
 
 ## Milestones
@@ -66,12 +66,18 @@ This file is the canonical progress log for implementation work.
     - Combo scoring multiplier added: `ScoreState.combo` accumulates the total lines cleared in the current streak (a single clear of N lines bumps the combo by N, multiple clears in a row keep adding). Each clearing lock now awards `50 × combo × (level + 1)` on top of the existing line-clear base, scaled by the difficulty multiplier. A non-clearing lock resets the combo to 0. Constant: `COMBO_BONUS_PER_STEP = 50`.
     - HUD `Combo: xN` line shows a sparkle trail (`*` characters, capped at 12) whose length grows with the combo. When the combo is positive, the line is drawn with a pulsing yellow halo (multi-offset ghost glyphs) whose alpha and radius scale with the combo value.
 
+11. v1.5 Next-piece preview + swap-with-next — **Done**
+    - Added `GameState.next: PieceType | None` and an internal `_spawn_from_queue(state, bag)` helper that lazily primes the queue then advances it. `lock_and_advance`, the no-hold branch of `hold_piece`, and `GameService.start_new_game` now consume from the queue so the HUD preview is always accurate.
+    - New domain function `swap_with_next(state)`: swaps the active piece's type with `state.next` at the current row/col with rotation reset to 0; returns False (no-op) when there is no active or queued piece, the game is over, or the swapped piece would collide.
+    - New `Command.SWAP_NEXT` wired through `GameService.handle` (refreshes the lock-pending state on success). Default key map keeps **Up = Rotate CW**; in PLAYING mode the `AppController` routes **Enter (CONFIRM) → SWAP_NEXT** so Enter swaps with the upcoming piece, while menus/dialogs continue to use Enter as their confirm key.
+    - Renderer draws a small **NEXT** preview panel at the top of the HUD (4×2 cell grid showing the upcoming piece in its canonical colour); other HUD lines flow below it.
+
 ## Quality Gate Targets
 - Ruff lint: **Passing**
 - Black format check: **Passing**
 - Mypy type check (strict): **Passing**
-- Pytest unit + integration: **159/159 passing**
-- Coverage: **96.67% (>= 96% required)**
+- Pytest unit + integration: **163/163 passing**
+- Coverage: **96.11% (>= 96% required)**
 
 ## Progress Log
 - 2026-05-29: Added implementation plan, progress tracker, supporting docs, and initial README.
@@ -81,6 +87,7 @@ This file is the canonical progress log for implementation work.
 - 2026-05-29: v1.2 difficulty pass — added `Difficulty` enum, boot-screen difficulty selector (`AppMode.DIFFICULTY_SELECT`), per-difficulty gravity factor and score multiplier, 30-second progressive speedup, level + difficulty fields and filtering on high scores, expanded HUD and high-score screen. 150 tests pass at 96.81% coverage; ruff/black/mypy all clean.
 - 2026-05-29: v1.3 natural-landing soft-lock window — added `SOFT_LOCK_DELAY_SECONDS = 0.5`; decoupled `apply_gravity` from auto-locking so the service can open a soft-lock window when a piece touches down by gravity (or sits resting at the start of a tick). Window length is tracked per-window so nudges refresh to the original length (hard-drop slide stays 0.18s, natural landing 0.5s). 153 tests pass at 96.66% coverage; ruff/black/mypy all clean.
 - 2026-05-29: v1.4 name-entry controls + combo scoring multiplier with glowing HUD — fixed name entry so Up/Down scroll the alphabet, Left/Right move the cursor (clamped), Enter submits immediately. Added `COMBO_BONUS_PER_STEP = 50` and a combo system on `ScoreState`: every clearing lock adds the number of lines cleared to a running `combo` and awards `50 × combo × (level + 1)` (scaled by difficulty multiplier) on top of the base line score; non-clearing locks reset it. HUD `Combo` line now shows a sparkle trail and a pulsing halo whose strength grows with the combo. 159 tests pass at 96.67% coverage; ruff/black/mypy all clean.
+- 2026-05-30: v1.5 next-piece preview + swap-with-next — added `GameState.next` and a `_spawn_from_queue` helper so `lock_and_advance`, the no-hold branch of `hold_piece`, and `GameService.start_new_game` all consume from a real queue. New `swap_with_next` domain function and `Command.SWAP_NEXT` perform an in-place swap of the active piece with the queued piece (rotation reset to 0); the swap is rejected if the upcoming piece would collide at the current location. Up stays bound to Rotate CW; in PLAYING mode the controller routes Enter (CONFIRM) to `SWAP_NEXT` so Enter triggers the swap, while menus keep using Enter to confirm. Renderer draws a NEXT preview panel at the top of the HUD. 163 tests pass at 96.11% coverage; ruff/black/mypy all clean.
 
 ## Risks and Watchlist
 - Pygame adapters are not unit-tested (omitted from coverage); manual smoke test recommended before any UI changes.

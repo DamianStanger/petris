@@ -16,10 +16,11 @@ from petris.domain.rules import (
     piece_is_resting,
     soft_drop,
     spawn_piece,
+    swap_with_next,
     try_move,
     try_rotate,
 )
-from petris.domain.tetromino import ActivePiece, PieceType
+from petris.domain.tetromino import ActivePiece, PieceType, piece_cells
 
 
 def _fresh_state() -> tuple[GameState, SevenBag]:
@@ -218,3 +219,57 @@ def test_board_default_factory_is_independent() -> None:
     a.board = Board()
     a.board.cells[0][0] = PieceType.I
     assert b.board.cells[0][0] is None
+
+
+def test_swap_with_next_swaps_active_and_queued_types() -> None:
+    state, _bag = _fresh_state()
+    spawn_piece(state, PieceType.T)
+    state.next = PieceType.J
+    row, col = state.active.row, state.active.col  # type: ignore[union-attr]
+    assert swap_with_next(state) is True
+    assert state.active is not None
+    assert state.active.piece_type is PieceType.J
+    assert state.active.row == row and state.active.col == col
+    assert state.active.rotation == 0
+    assert state.next is PieceType.T
+
+
+def test_swap_with_next_blocked_when_no_room() -> None:
+    state, _bag = _fresh_state()
+    spawn_piece(state, PieceType.O)
+    assert state.active is not None
+    # Fill the cells that an I-piece (rotation 0) would occupy at the O's
+    # current position, then confirm the swap is rejected.
+    occupied_by_o = set(state.active.cells())
+    for dr, dc in piece_cells(PieceType.I, 0):
+        cell = (state.active.row + dr, state.active.col + dc)
+        if cell not in occupied_by_o:
+            state.board.cells[cell[0]][cell[1]] = PieceType.J
+    state.next = PieceType.I
+    assert swap_with_next(state) is False
+    assert state.active.piece_type is PieceType.O
+    assert state.next is PieceType.I
+
+
+def test_swap_with_next_noop_without_active_or_next() -> None:
+    state, _bag = _fresh_state()
+    state.next = PieceType.I
+    assert swap_with_next(state) is False
+    spawn_piece(state, PieceType.T)
+    state.next = None
+    assert swap_with_next(state) is False
+    state.next = PieceType.I
+    state.game_over = True
+    assert swap_with_next(state) is False
+
+
+def test_lock_and_advance_consumes_queued_next() -> None:
+    state, bag = _fresh_state()
+    # Place the active piece near the bottom so locking it leaves room for the
+    # next piece to spawn at the top.
+    state.active = ActivePiece(PieceType.O, row=18, col=0)
+    state.next = PieceType.T
+    lock_and_advance(state, bag)
+    assert state.active is not None
+    assert state.active.piece_type is PieceType.T
+    assert state.next is not None  # refilled from the bag
