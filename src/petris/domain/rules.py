@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from petris.domain.bag import SevenBag
 from petris.domain.board import Board
 from petris.domain.constants import SPAWN_COLUMN, SPAWN_ROW
-from petris.domain.scoring import ScoreState, gravity_interval
+from petris.domain.difficulty import Difficulty
+from petris.domain.scoring import ScoreState, current_gravity
 from petris.domain.tetromino import ActivePiece, PieceType
 
 
@@ -22,6 +23,8 @@ class GameState:
     hold_used: bool = False
     game_over: bool = False
     time_since_gravity: float = 0.0
+    difficulty: Difficulty = Difficulty.NORMAL
+    elapsed_seconds: float = 0.0
 
 
 def spawn_piece(state: GameState, piece_type: PieceType) -> bool:
@@ -114,7 +117,8 @@ def apply_gravity(state: GameState, dt_seconds: float, bag: SevenBag) -> int:
     """
     if state.active is None or state.game_over:
         return 0
-    interval = gravity_interval(state.score.level)
+    state.elapsed_seconds += dt_seconds
+    interval = current_gravity(state.score.level, state.difficulty, state.elapsed_seconds)
     state.time_since_gravity += dt_seconds
     drops = 0
     while state.time_since_gravity >= interval and not state.game_over:

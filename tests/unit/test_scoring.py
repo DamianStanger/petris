@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 
 from petris.domain.constants import GRAVITY_SECONDS_PER_CELL, MAX_LEVEL
-from petris.domain.scoring import ScoreState, gravity_interval
+from petris.domain.difficulty import Difficulty
+from petris.domain.scoring import (
+    ScoreState,
+    current_gravity,
+    gravity_interval,
+    speedup_multiplier,
+)
 
 
 def test_single_line_clear_awards_base_points() -> None:
@@ -71,3 +77,38 @@ def test_level_clamps_at_max() -> None:
     state.lines_cleared = 9_999
     state.add_line_clear(1)
     assert state.level == MAX_LEVEL
+
+
+def test_score_multiplier_scales_line_clear() -> None:
+    state = ScoreState(score_multiplier=2.0)
+    points = state.add_line_clear(1)
+    assert points == 200  # 100 base * 2 multiplier
+    assert state.score == 200
+
+
+def test_score_multiplier_scales_drop_points() -> None:
+    state = ScoreState(score_multiplier=3.0)
+    state.add_soft_drop(2)  # 2 * 3 = 6
+    state.add_hard_drop(2)  # 2 * 2 * 3 = 12
+    assert state.score == 18
+
+
+def test_speedup_multiplier_decays_every_interval() -> None:
+    assert speedup_multiplier(0) == 1.0
+    assert speedup_multiplier(15) == 1.0
+    one = speedup_multiplier(30)
+    two = speedup_multiplier(60)
+    three = speedup_multiplier(95)
+    assert one < 1.0
+    assert two < one
+    assert three < two
+
+
+def test_current_gravity_combines_difficulty_and_speedup() -> None:
+    base = current_gravity(0, Difficulty.NORMAL, 0.0)
+    easier = current_gravity(0, Difficulty.EASY, 0.0)
+    harder = current_gravity(0, Difficulty.HARD, 0.0)
+    after_speedup = current_gravity(0, Difficulty.NORMAL, 60.0)
+    assert easier > base
+    assert harder < base
+    assert after_speedup < base

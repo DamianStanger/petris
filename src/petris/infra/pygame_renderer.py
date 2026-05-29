@@ -1,4 +1,4 @@
-"""Pygame-based renderer for Petris: gameplay, highscores, quit dialog, name entry."""
+"""Pygame-based renderer for Petris: gameplay, highscores, difficulty, dialogs, name entry."""
 
 from __future__ import annotations
 
@@ -7,12 +7,13 @@ from collections.abc import Mapping
 import pygame
 
 from petris.app.app_controller import AppController, AppMode
-from petris.domain.constants import BOARD_HEIGHT, BOARD_WIDTH
+from petris.domain.constants import BOARD_HEIGHT, BOARD_WIDTH, SPEEDUP_INTERVAL_SECONDS
+from petris.domain.difficulty import Difficulty
 from petris.domain.rules import GameState, ghost_row
 from petris.domain.tetromino import PieceType
 
 CELL_SIZE = 28
-HUD_WIDTH = 220
+HUD_WIDTH = 240
 WINDOW_WIDTH = BOARD_WIDTH * CELL_SIZE + HUD_WIDTH
 WINDOW_HEIGHT = BOARD_HEIGHT * CELL_SIZE
 
@@ -31,6 +32,7 @@ GRID_COLOR = (40, 40, 55)
 GHOST_COLOR = (90, 90, 110)
 TEXT_COLOR = (230, 230, 240)
 ACCENT_COLOR = (255, 220, 80)
+MUTED_COLOR = (150, 150, 165)
 
 
 class PygameRenderer:
@@ -46,7 +48,12 @@ class PygameRenderer:
         if controller.mode in (AppMode.PLAYING, AppMode.PAUSED):
             self._draw_game(controller.game.state, controller.mode is AppMode.PAUSED)
         if controller.mode is AppMode.BOOT_HIGHSCORES:
-            self._draw_highscores(controller.highscores_snapshot)
+            self._draw_highscores(controller.highscores_snapshot, controller.highscore_filter)
+        if controller.mode is AppMode.DIFFICULTY_SELECT:
+            self._draw_difficulty_select(
+                controller.difficulty_select.options,
+                controller.difficulty_select.cursor,
+            )
         if controller.mode is AppMode.QUIT_CONFIRM:
             self._draw_quit_confirm(controller.quit_confirm.yes_selected)
         if controller.mode is AppMode.NAME_ENTRY:
@@ -94,10 +101,14 @@ class PygameRenderer:
 
     def _draw_hud(self, state: GameState, paused: bool) -> None:
         x = BOARD_WIDTH * CELL_SIZE + 12
+        speed_tier = int(state.elapsed_seconds // SPEEDUP_INTERVAL_SECONDS)
         lines = [
             f"Score: {state.score.score}",
             f"Level: {state.score.level}",
             f"Lines: {state.score.lines_cleared}",
+            f"Diff:  {state.difficulty.value}",
+            f"Speed: +{speed_tier}",
+            f"Time:  {int(state.elapsed_seconds)}s",
             f"Hold:  {state.hold.value if state.hold else '-'}",
             "",
             "Q: quit",
@@ -109,26 +120,65 @@ class PygameRenderer:
             surface = self._font.render(line, True, TEXT_COLOR)
             self._surface.blit(surface, (x, 12 + index * 22))
 
-    def _draw_highscores(self, entries: list[Mapping[str, object]]) -> None:
+    def _draw_highscores(
+        self,
+        entries: list[Mapping[str, object]],
+        active_filter: Difficulty | None,
+    ) -> None:
         title = self._big.render("PETRIS", True, ACCENT_COLOR)
         subtitle = self._font.render("HIGH SCORES", True, TEXT_COLOR)
-        self._surface.blit(title, (WINDOW_WIDTH // 2 - title.get_width() // 2, 40))
-        self._surface.blit(subtitle, (WINDOW_WIDTH // 2 - subtitle.get_width() // 2, 90))
+        self._surface.blit(title, (WINDOW_WIDTH // 2 - title.get_width() // 2, 30))
+        self._surface.blit(subtitle, (WINDOW_WIDTH // 2 - subtitle.get_width() // 2, 78))
+        filter_label = active_filter.value if active_filter else "all"
+        filter_text = self._font.render(f"<  filter: {filter_label}  >", True, ACCENT_COLOR)
+        self._surface.blit(filter_text, (WINDOW_WIDTH // 2 - filter_text.get_width() // 2, 104))
+        header = self._font.render("  #  NAME    SCORE  LVL   DIFF", True, MUTED_COLOR)
+        self._surface.blit(header, (WINDOW_WIDTH // 2 - 170, 138))
         if not entries:
             empty = self._font.render("(no scores yet)", True, TEXT_COLOR)
-            self._surface.blit(empty, (WINDOW_WIDTH // 2 - empty.get_width() // 2, 140))
+            self._surface.blit(empty, (WINDOW_WIDTH // 2 - empty.get_width() // 2, 170))
         else:
             for index, entry in enumerate(entries[:10]):
+                level = entry.get("level", "-")
+                difficulty = entry.get("difficulty", "-")
                 row = self._font.render(
-                    f"{index + 1:2}. {entry['name']!s:>3}  {int(entry['score']):>8}",
+                    f"{index + 1:2}. {entry['name']!s:>3}  {int(entry['score']):>8}  "
+                    f"{level!s:>3}  {difficulty!s:>6}",
                     True,
                     TEXT_COLOR,
                 )
-                self._surface.blit(row, (WINDOW_WIDTH // 2 - 100, 140 + index * 24))
-        prompt = self._font.render("Press ENTER to play   |   Q to quit", True, ACCENT_COLOR)
+                self._surface.blit(row, (WINDOW_WIDTH // 2 - 170, 164 + index * 22))
+        prompt = self._font.render("ENTER: play   LEFT/RIGHT: filter   Q: quit", True, ACCENT_COLOR)
         self._surface.blit(
-            prompt, (WINDOW_WIDTH // 2 - prompt.get_width() // 2, WINDOW_HEIGHT - 40)
+            prompt, (WINDOW_WIDTH // 2 - prompt.get_width() // 2, WINDOW_HEIGHT - 36)
         )
+
+    def _draw_difficulty_select(self, options: list[Difficulty], cursor: int) -> None:
+        title = self._big.render("SELECT DIFFICULTY", True, ACCENT_COLOR)
+        self._surface.blit(title, (WINDOW_WIDTH // 2 - title.get_width() // 2, 100))
+        spacing = 110
+        total = spacing * (len(options) - 1)
+        for index, option in enumerate(options):
+            color = ACCENT_COLOR if index == cursor else TEXT_COLOR
+            glyph = self._font.render(option.value.upper(), True, color)
+            x = WINDOW_WIDTH // 2 - total // 2 - glyph.get_width() // 2 + index * spacing
+            self._surface.blit(glyph, (x, 220))
+            if index == cursor:
+                underline = pygame.Rect(
+                    x - 4, 220 + glyph.get_height() + 4, glyph.get_width() + 8, 3
+                )
+                pygame.draw.rect(self._surface, ACCENT_COLOR, underline)
+        hint_lines = [
+            "LEFT/RIGHT: choose   ENTER: start   ESC: back",
+            "Harder difficulty = faster blocks and bigger scores",
+            f"Pieces also speed up every {int(SPEEDUP_INTERVAL_SECONDS)} seconds of play",
+        ]
+        for index, line in enumerate(hint_lines):
+            surface = self._font.render(line, True, TEXT_COLOR)
+            self._surface.blit(
+                surface,
+                (WINDOW_WIDTH // 2 - surface.get_width() // 2, 340 + index * 24),
+            )
 
     def _draw_quit_confirm(self, yes_selected: bool) -> None:
         panel = pygame.Rect(0, 0, 360, 160)

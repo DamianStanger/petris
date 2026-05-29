@@ -3,8 +3,8 @@
 This file is the canonical progress log for implementation work.
 
 ## Current Status
-- Overall: **v1.1 arcade-polish features complete and verified locally**
-- Last updated: 2026-05-30
+- Overall: **v1.2 difficulty + speedup features complete and verified locally**
+- Last updated: 2026-05-29
 
 ## Milestones
 1. Baseline and tooling — **Done**
@@ -48,18 +48,27 @@ This file is the canonical progress log for implementation work.
    - Quit confirmation: pressing Q from any screen opens a modal Quit dialog with Yes/No buttons. Left/Right toggles selection, Enter confirms, Esc cancels back to the previous mode. Pressing Q a second time inside the dialog force-exits.
    - Boot/death high-score screen with 3-letter name entry: app boots into a high-score view (`AppMode.BOOT_HIGHSCORES`). After game-over, qualifying scores enter `AppMode.NAME_ENTRY` (arcade-style A-Z letter cycler with three slots). Non-qualifying scores return straight to the high-score view.
 
+8. v1.2 Difficulty and progressive speedup — **Done**
+   - `Difficulty` enum (`easy`, `normal`, `hard`, `insane`) with per-difficulty gravity factor and score multiplier (`src/petris/domain/difficulty.py`).
+   - New `AppMode.DIFFICULTY_SELECT` between boot and PLAYING. Boot Enter/Space opens it; Left/Right cycle; Enter starts a new game at the chosen difficulty; Esc returns to boot.
+   - Scoring multiplier is applied to all earned points (line clears, soft drop, hard drop) via `ScoreState.score_multiplier`.
+   - Every `SPEEDUP_INTERVAL_SECONDS = 30` seconds of elapsed play, gravity is multiplied by `SPEEDUP_FACTOR = 0.9` (faster). Implemented in `petris.domain.scoring.current_gravity` and consumed by `apply_gravity`.
+   - Highscore entries gain optional `level` and `difficulty` fields. `insert(..., level=, difficulty=)` records them and `filter_by_difficulty(entries, difficulty | None)` powers the boot-screen filter (All + each difficulty).
+   - Renderer additions: difficulty selector screen, in-HUD difficulty/speed-tier/time display, level + difficulty columns on the high-score screen with the active filter label.
+
 ## Quality Gate Targets
 - Ruff lint: **Passing**
 - Black format check: **Passing**
 - Mypy type check (strict): **Passing**
-- Pytest unit + integration: **129/129 passing**
-- Coverage: **96.43% (>= 96% required)**
+- Pytest unit + integration: **150/150 passing**
+- Coverage: **96.81% (>= 96% required)**
 
 ## Progress Log
 - 2026-05-29: Added implementation plan, progress tracker, supporting docs, and initial README.
 - 2026-05-29: Implemented domain layer, application layer, infrastructure adapters, composition root.
 - 2026-05-29: Added full unit and integration test suite. Verified ruff, black, mypy, and pytest+coverage all pass locally inside `.venv`.
 - 2026-05-30: v1.1 arcade-polish pass — added `AppController` state machine and `AppMode`, `NameEntryState`, hard-drop lock-delay window, held-key auto-repeat, Q-quit confirmation dialog, and boot/death high-score screen with 3-letter name entry. New commands `QUIT_REQUEST`, `CONFIRM`, `CANCEL`. Renderer extended for the new screens. 129 tests pass at 96.43% coverage; ruff/black/mypy all clean.
+- 2026-05-29: v1.2 difficulty pass — added `Difficulty` enum, boot-screen difficulty selector (`AppMode.DIFFICULTY_SELECT`), per-difficulty gravity factor and score multiplier, 30-second progressive speedup, level + difficulty fields and filtering on high scores, expanded HUD and high-score screen. 150 tests pass at 96.81% coverage; ruff/black/mypy all clean.
 
 ## Risks and Watchlist
 - Pygame adapters are not unit-tested (omitted from coverage); manual smoke test recommended before any UI changes.

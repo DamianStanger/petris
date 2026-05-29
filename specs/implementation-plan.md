@@ -154,3 +154,36 @@ Goals: bring the play-feel and shell experience closer to a classic arcade Tetri
 - 129 tests passing (unit + integration).
 - Coverage 96.43% (>= 96% gate).
 - Ruff, Black, Mypy all clean.
+
+## v1.2 — Difficulty and Progressive Speedup (delivered)
+
+Goals: introduce arcade-style difficulty tiers and a global speedup so longer games keep getting harder, while letting players compare scores per difficulty.
+
+### Features
+1. Difficulty selector on boot.
+   - `Difficulty` enum: `EASY`, `NORMAL`, `HARD`, `INSANE` (`src/petris/domain/difficulty.py`).
+   - New `AppMode.DIFFICULTY_SELECT` + `DifficultySelectState`. Boot Enter/Space opens it, Left/Right cycle, Enter starts a game at the chosen difficulty, Esc returns to boot.
+
+2. Per-difficulty gravity and scoring.
+   - `gravity_factor(difficulty)` multiplies the base level-derived gravity interval (lower = faster pieces).
+   - `score_multiplier(difficulty)` scales all earned points (line clears, soft drop, hard drop). Stored on `ScoreState.score_multiplier` and applied through a single `_scaled()` helper.
+
+3. Progressive speedup every 30 seconds.
+   - Constants `SPEEDUP_INTERVAL_SECONDS = 30.0` and `SPEEDUP_FACTOR = 0.9`.
+   - `speedup_multiplier(elapsed)` returns `SPEEDUP_FACTOR ** floor(elapsed / interval)`.
+   - `current_gravity(level, difficulty, elapsed)` combines level base, difficulty factor, and speedup multiplier. Consumed by `apply_gravity`, which also increments `state.elapsed_seconds`.
+
+4. High-score level + difficulty + filter.
+   - Entries gain optional `level: int` and `difficulty: str` fields. `normalize` preserves them; `insert(..., level=, difficulty=)` writes them. Backwards-compatible with legacy entries that lack these fields.
+   - `filter_by_difficulty(entries, difficulty | None)` powers the boot-screen filter cursor (All + each difficulty).
+   - Renderer shows level and difficulty columns on the boot high-score screen plus the active filter label.
+
+### Architecture impact
+- Domain: added `difficulty.py`; `ScoreState` gains `score_multiplier`; `GameState` gains `difficulty` and `elapsed_seconds`; `scoring.py` gains `speedup_multiplier` and `current_gravity`; `apply_gravity` switches to `current_gravity`.
+- App: added `difficulty_select.py`; `AppController` gains `DIFFICULTY_SELECT` mode plus a `highscore_filter` cursor; `GameService.start_new_game(difficulty)` plumbs the difficulty in and `record_score_if_eligible` persists level + difficulty.
+- Infra: `pygame_renderer.py` gains difficulty selector screen and extended HUD + high-score columns; `highscores.py` extended with `filter_by_difficulty` and structured `_coerce_entry`.
+
+### Quality gate snapshot (post-v1.2)
+- 150 tests passing (unit + integration).
+- Coverage 96.81% (>= 96% gate).
+- Ruff, Black, Mypy all clean.

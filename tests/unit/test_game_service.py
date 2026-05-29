@@ -7,6 +7,7 @@ from collections.abc import Mapping
 
 from petris.app.commands import Command
 from petris.app.game_service import GameService
+from petris.domain.difficulty import Difficulty
 from petris.domain.tetromino import ActivePiece, PieceType
 
 
@@ -237,3 +238,24 @@ def test_score_qualifies_false_when_not_game_over() -> None:
     service = _service()
     service.start_new_game()
     assert not service.score_qualifies()
+
+
+def test_start_new_game_applies_difficulty_and_score_multiplier() -> None:
+    service = _service()
+    service.start_new_game(Difficulty.HARD)
+    assert service.state.difficulty is Difficulty.HARD
+    assert service.state.score.score_multiplier > 1.0
+
+
+def test_record_score_persists_level_and_difficulty() -> None:
+    storage = InMemoryHighscores()
+    service = GameService(highscores=storage, rng=random.Random(0))
+    service.start_new_game(Difficulty.INSANE)
+    service.state.score.score = 800
+    service.state.score.level = 7
+    service.state.game_over = True
+    assert service.record_score_if_eligible("DAM")
+    assert storage.saved is not None
+    saved = storage.saved[0]
+    assert saved["level"] == 7
+    assert saved["difficulty"] == Difficulty.INSANE.value

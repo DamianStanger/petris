@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from petris.app.highscores import MAX_ENTRIES, insert, normalize, qualifies
+from petris.app.highscores import MAX_ENTRIES, filter_by_difficulty, insert, normalize, qualifies
+from petris.domain.difficulty import Difficulty
 
 
 def test_normalize_filters_invalid_and_sorts_desc() -> None:
@@ -49,3 +50,34 @@ def test_qualifies_when_list_full() -> None:
     full = [{"name": f"P{i}", "score": (i + 1) * 10} for i in range(MAX_ENTRIES)]
     assert qualifies(full, 999)
     assert not qualifies(full, 5)
+
+
+def test_normalize_preserves_level_and_difficulty_when_present() -> None:
+    entries = [{"name": "A", "score": 10, "level": 3, "difficulty": "hard"}]
+    result = normalize(entries)
+    assert result[0]["level"] == 3
+    assert result[0]["difficulty"] == "hard"
+
+
+def test_normalize_drops_invalid_difficulty() -> None:
+    entries = [{"name": "A", "score": 10, "level": 3, "difficulty": "bogus"}]
+    result = normalize(entries)
+    assert "difficulty" not in result[0]
+
+
+def test_insert_includes_level_and_difficulty_when_provided() -> None:
+    result = insert([], "X", 100, level=4, difficulty=Difficulty.INSANE)
+    assert result[0]["level"] == 4
+    assert result[0]["difficulty"] == "insane"
+
+
+def test_filter_by_difficulty_returns_matching_only() -> None:
+    entries = [
+        {"name": "A", "score": 10, "difficulty": "easy"},
+        {"name": "B", "score": 20, "difficulty": "hard"},
+        {"name": "C", "score": 5},  # legacy entry, no difficulty
+    ]
+    only_hard = filter_by_difficulty(entries, Difficulty.HARD)
+    assert [e["name"] for e in only_hard] == ["B"]
+    all_entries = filter_by_difficulty(entries, None)
+    assert len(all_entries) == 3

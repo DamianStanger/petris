@@ -11,6 +11,7 @@ from petris.app.highscores import insert as insert_highscore
 from petris.app.highscores import qualifies
 from petris.domain.bag import SevenBag
 from petris.domain.constants import HARD_DROP_LOCK_DELAY_SECONDS
+from petris.domain.difficulty import Difficulty, score_multiplier
 from petris.domain.rules import (
     GameState,
     apply_gravity,
@@ -41,9 +42,10 @@ class GameService:
     def __post_init__(self) -> None:
         self.bag = SevenBag(self.rng)
 
-    def start_new_game(self) -> None:
-        """Reset state and spawn the first piece."""
-        self.state = GameState()
+    def start_new_game(self, difficulty: Difficulty = Difficulty.NORMAL) -> None:
+        """Reset state and spawn the first piece at the chosen difficulty."""
+        self.state = GameState(difficulty=difficulty)
+        self.state.score.score_multiplier = score_multiplier(difficulty)
         self.bag = SevenBag(self.rng)
         self.paused = False
         self.score_recorded = False
@@ -124,7 +126,13 @@ class GameService:
         if not qualifies(entries, self.state.score.score):
             self.score_recorded = True
             return False
-        updated = insert_highscore(entries, player_name, self.state.score.score)
+        updated = insert_highscore(
+            entries,
+            player_name,
+            self.state.score.score,
+            level=self.state.score.level,
+            difficulty=self.state.difficulty,
+        )
         self.highscores.save(list(updated))
         self.score_recorded = True
         return True

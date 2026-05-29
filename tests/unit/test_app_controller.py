@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from petris.app.app_controller import AppController, AppMode
 from petris.app.commands import Command
 from petris.app.game_service import GameService
+from petris.domain.difficulty import Difficulty
 
 
 class InMemoryHighscores:
@@ -36,11 +37,16 @@ def test_initial_mode_is_boot_highscores_with_snapshot() -> None:
     assert not controller.should_exit
 
 
-def test_confirm_on_boot_starts_a_game() -> None:
+def test_confirm_on_boot_opens_difficulty_select() -> None:
     controller = _controller()
     controller.handle(Command.CONFIRM)
-    assert controller.mode is AppMode.PLAYING
-    assert controller.game.state.active is not None
+    assert controller.mode is AppMode.DIFFICULTY_SELECT
+
+
+def _start_game(controller: AppController) -> None:
+    """Convenience: boot -> difficulty select -> confirm into PLAYING."""
+    controller.handle(Command.CONFIRM)
+    controller.handle(Command.CONFIRM)
 
 
 def test_quit_request_opens_confirm_dialog_from_boot() -> None:
@@ -52,7 +58,7 @@ def test_quit_request_opens_confirm_dialog_from_boot() -> None:
 
 def test_quit_confirm_no_returns_to_previous_mode() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)  # PLAYING
+    _start_game(controller)
     controller.handle(Command.QUIT_REQUEST)  # QUIT_CONFIRM
     controller.handle(Command.CONFIRM)  # selection still No
     assert controller.mode is AppMode.PLAYING
@@ -84,7 +90,7 @@ def test_quit_request_twice_force_exits() -> None:
 
 def test_pause_during_playing_transitions_to_paused_and_back() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.handle(Command.PAUSE)
     assert controller.mode is AppMode.PAUSED
     controller.handle(Command.PAUSE)
@@ -93,7 +99,7 @@ def test_pause_during_playing_transitions_to_paused_and_back() -> None:
 
 def test_pause_screen_can_open_quit_confirm() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.handle(Command.PAUSE)
     controller.handle(Command.QUIT_REQUEST)
     assert controller.mode is AppMode.QUIT_CONFIRM
@@ -103,7 +109,7 @@ def test_pause_screen_can_open_quit_confirm() -> None:
 
 def test_game_over_with_qualifying_score_enters_name_entry() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.game.state.score.score = 500
     controller.game.state.game_over = True
     controller.tick(0.1)
@@ -114,7 +120,7 @@ def test_game_over_without_qualifying_score_returns_to_boot() -> None:
     storage = InMemoryHighscores(initial=[{"name": "TOP", "score": 9999}] * 10)
     service = GameService(highscores=storage, rng=random.Random(0))
     controller = AppController(game=service)
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.game.state.game_over = True
     controller.tick(0.1)
     assert controller.mode is AppMode.BOOT_HIGHSCORES
@@ -122,7 +128,7 @@ def test_game_over_without_qualifying_score_returns_to_boot() -> None:
 
 def test_name_entry_flow_persists_score_and_returns_to_boot() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.game.state.score.score = 250
     controller.game.state.game_over = True
     controller.tick(0.0)
@@ -139,7 +145,7 @@ def test_name_entry_flow_persists_score_and_returns_to_boot() -> None:
 
 def test_name_entry_cancel_skips_save() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.game.state.score.score = 200
     controller.game.state.game_over = True
     controller.tick(0.0)
@@ -149,7 +155,7 @@ def test_name_entry_cancel_skips_save() -> None:
 
 def test_name_entry_quit_opens_confirm() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.game.state.score.score = 200
     controller.game.state.game_over = True
     controller.tick(0.0)
@@ -159,7 +165,7 @@ def test_name_entry_quit_opens_confirm() -> None:
 
 def test_letter_cycling_keys_in_name_entry() -> None:
     controller = _controller()
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.game.state.score.score = 200
     controller.game.state.game_over = True
     controller.tick(0.0)
@@ -175,14 +181,90 @@ def test_tick_noop_when_not_playing() -> None:
     controller = _controller()
     controller.tick(1.0)  # BOOT_HIGHSCORES
     assert controller.mode is AppMode.BOOT_HIGHSCORES
-    controller.handle(Command.CONFIRM)
+    _start_game(controller)
     controller.handle(Command.PAUSE)
     score_before = controller.game.state.score.score
     controller.tick(1.0)
     assert controller.game.state.score.score == score_before
 
 
-def test_boot_hard_drop_also_starts_game() -> None:
+def test_boot_hard_drop_also_opens_difficulty_select() -> None:
     controller = _controller()
     controller.handle(Command.HARD_DROP)
+    assert controller.mode is AppMode.DIFFICULTY_SELECT
+
+
+def test_difficulty_select_cancel_returns_to_boot() -> None:
+    controller = _controller()
+    controller.handle(Command.CONFIRM)  # boot -> difficulty select
+    controller.handle(Command.CANCEL)
+    assert controller.mode is AppMode.BOOT_HIGHSCORES
+
+
+def test_difficulty_select_cycle_and_start() -> None:
+
+    controller = _controller()
+    controller.handle(Command.CONFIRM)
+    controller.handle(Command.MOVE_RIGHT)  # NORMAL -> HARD
+    controller.handle(Command.CONFIRM)
     assert controller.mode is AppMode.PLAYING
+    assert controller.game.state.difficulty is Difficulty.HARD
+
+
+def test_difficulty_select_quit_opens_confirm() -> None:
+    controller = _controller()
+    controller.handle(Command.CONFIRM)
+    controller.handle(Command.QUIT_REQUEST)
+    assert controller.mode is AppMode.QUIT_CONFIRM
+
+
+def test_boot_left_right_cycles_highscore_filter() -> None:
+
+    controller = _controller()
+    assert controller.highscore_filter is None
+    controller.handle(Command.MOVE_RIGHT)
+    assert controller.highscore_filter is Difficulty.EASY
+    controller.handle(Command.MOVE_LEFT)
+    assert controller.highscore_filter is None
+    controller.handle(Command.MOVE_LEFT)
+    assert controller.highscore_filter is Difficulty.INSANE
+
+
+def test_highscores_snapshot_respects_filter() -> None:
+
+    storage = InMemoryHighscores(
+        initial=[
+            {"name": "EZY", "score": 50, "level": 1, "difficulty": "easy"},
+            {"name": "NRM", "score": 100, "level": 2, "difficulty": "normal"},
+            {"name": "HRD", "score": 300, "level": 3, "difficulty": "hard"},
+        ]
+    )
+    service = GameService(highscores=storage, rng=random.Random(0))
+    controller = AppController(game=service)
+    # All by default.
+    assert len(controller.highscores_snapshot) == 3
+    controller.highscore_filter = Difficulty.HARD
+    only_hard = controller.highscores_snapshot
+    assert len(only_hard) == 1
+    assert only_hard[0]["name"] == "HRD"
+
+
+def test_name_entry_saves_with_level_and_difficulty() -> None:
+
+    controller = _controller()
+    controller.handle(Command.CONFIRM)
+    controller.handle(Command.MOVE_RIGHT)  # pick HARD
+    controller.handle(Command.CONFIRM)  # start
+    controller.game.state.score.score = 1234
+    controller.game.state.score.level = 5
+    controller.game.state.game_over = True
+    controller.tick(0.0)
+    # Just confirm three times to save "AAA".
+    controller.handle(Command.CONFIRM)
+    controller.handle(Command.CONFIRM)
+    controller.handle(Command.CONFIRM)
+    saved = controller.game.highscores.load()
+    entry = next(e for e in saved if e["name"] == "AAA")
+    assert entry["score"] == 1234
+    assert entry["level"] == 5
+    assert entry["difficulty"] == Difficulty.HARD.value

@@ -24,6 +24,12 @@ LINES_PER_LEVEL: int = 10
 # left/right or rotate it before it locks. Encourages quick "slide" finesse.
 HARD_DROP_LOCK_DELAY_SECONDS: float = 0.18
 
+# Every SPEEDUP_INTERVAL_SECONDS of elapsed play time, gravity is multiplied by
+# SPEEDUP_FACTOR (i.e. pieces fall a little faster). This stacks on top of the
+# level- and difficulty-derived base gravity.
+SPEEDUP_INTERVAL_SECONDS: float = 30.0
+SPEEDUP_FACTOR: float = 0.9
+
 # Gravity in seconds per cell drop, per level. Indexed by level (clamped to MAX_LEVEL).
 GRAVITY_SECONDS_PER_CELL: tuple[float, ...] = (
     1.000,  # 0

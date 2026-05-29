@@ -3,11 +3,11 @@
 A Python Tetris clone with clean layered architecture, file-based persistence, and strict quality gates.
 
 ## Status
-- v1.1 arcade-polish features complete.
-- 129 tests passing; 96.43% coverage (gate enforced at 96%).
+- v1.2 difficulty + speedup features complete.
+- 150 tests passing; 96.81% coverage (gate enforced at 96%).
 - Ruff, Black, Mypy all clean.
 
-## Features (v1.1)
+## Features (v1.2)
 - Single-player Tetris with the seven standard tetrominoes.
 - 7-bag randomization (deterministic with seeded RNG).
 - Hold piece, ghost piece, next-piece spawn flow.
@@ -18,6 +18,9 @@ A Python Tetris clone with clean layered architecture, file-based persistence, a
 - Hard-drop slide window — Space drops to the ghost row and gives a short (~180 ms) window to nudge left/right or rotate before locking. Pressing Down inside the window locks immediately; sliding off the support cancels the lock.
 - Quit confirmation — press Q from any screen to open a Yes/No dialog. Pressing Q a second time inside the dialog force-exits.
 - Boot/death high-score screen with arcade-style 3-letter name entry for qualifying scores.
+- **Difficulty selector** — choose **Easy**, **Normal**, **Hard**, or **Insane** before starting a game. Harder difficulties drop pieces faster and award proportionally bigger scores.
+- **Progressive speedup** — every 30 seconds of play, gravity gets a little faster (multiplied by 0.9), stacking on top of level + difficulty speed.
+- **High-score level + difficulty** — entries record the level reached and the difficulty played. The boot high-score screen has a filter (All / Easy / Normal / Hard / Insane) so you can see the overall champions and the champions per difficulty.
 
 ## Out of Scope for v1 (YAGNI)
 - Multiplayer / networking.
@@ -97,10 +100,11 @@ python -m petris.main
 In the name-entry screen, Up/Z cycles a letter forward, Down cycles it back, Left/Right moves between the three slots, and Enter advances or confirms the final letter.
 
 ## Screens
-- **Boot high-score screen** — shown when the game launches. Lists the top scores. Enter starts a new game; Q opens the quit dialog.
-- **Gameplay** — standard Tetris HUD with score, level, lines, hold, and the in-game controls hints.
+- **Boot high-score screen** — shown when the game launches. Lists the top scores with their level and difficulty. Left/Right cycles the filter (All / Easy / Normal / Hard / Insane). Enter opens the difficulty selector; Q opens the quit dialog.
+- **Difficulty selector** — Left/Right to pick Easy/Normal/Hard/Insane, Enter to begin, Esc to go back to the high-score screen.
+- **Gameplay** — standard Tetris HUD with score, level, lines, difficulty, current speedup tier, elapsed time, hold, and in-game controls hints.
 - **Quit dialog** — modal Yes/No confirmation reachable from any screen via Q.
-- **Name entry** — arcade-style three-letter input shown after a game-over that qualifies for the high-score list. Non-qualifying scores return straight to the boot high-score screen.
+- **Name entry** — arcade-style three-letter input shown after a game-over that qualifies for the high-score list. Saves the player's name, score, level reached, and difficulty. Non-qualifying scores return straight to the boot high-score screen.
 
 Controls are stored in `config.json` and can be customized there.
 

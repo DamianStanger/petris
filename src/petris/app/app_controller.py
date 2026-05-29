@@ -7,14 +7,18 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from petris.app.commands import Command
+from petris.app.difficulty_select import DifficultySelectState
 from petris.app.game_service import GameService
+from petris.app.highscores import filter_by_difficulty
 from petris.app.name_entry import NameEntryState
+from petris.domain.difficulty import Difficulty, all_difficulties
 
 
 class AppMode(str, Enum):
     """Top-level UI/state modes."""
 
     BOOT_HIGHSCORES = "boot_highscores"
+    DIFFICULTY_SELECT = "difficulty_select"
     PLAYING = "playing"
     PAUSED = "paused"
     QUIT_CONFIRM = "quit_confirm"
@@ -32,6 +36,10 @@ class QuitConfirmState:
         self.yes_selected = not self.yes_selected
 
 
+# Boot-screen filter cursor cycles through: All, then each difficulty.
+_FILTER_CYCLE: list[Difficulty | None] = [None, *all_difficulties()]
+
+
 @dataclass
 class AppController:
     """Top-level state machine that coordinates screens and the game session."""
@@ -40,6 +48,8 @@ class AppController:
     mode: AppMode = AppMode.BOOT_HIGHSCORES
     name_entry: NameEntryState = field(default_factory=NameEntryState)
     quit_confirm: QuitConfirmState = field(default_factory=QuitConfirmState)
+    difficulty_select: DifficultySelectState = field(default_factory=DifficultySelectState)
+    highscore_filter: Difficulty | None = None
     _previous_mode: AppMode = AppMode.BOOT_HIGHSCORES
     _highscores_snapshot: list[Mapping[str, object]] = field(default_factory=list)
 
@@ -48,7 +58,8 @@ class AppController:
 
     @property
     def highscores_snapshot(self) -> list[Mapping[str, object]]:
-        return list(self._highscores_snapshot)
+        """Return the loaded highscores filtered by the current filter selection."""
+        return list(filter_by_difficulty(list(self._highscores_snapshot), self.highscore_filter))
 
     @property
     def should_exit(self) -> bool:
@@ -60,6 +71,8 @@ class AppController:
         """Route a player command according to the current mode."""
         if self.mode is AppMode.BOOT_HIGHSCORES:
             self._handle_boot(command)
+        elif self.mode is AppMode.DIFFICULTY_SELECT:
+            self._handle_difficulty_select(command)
         elif self.mode is AppMode.PLAYING:
             self._handle_playing(command)
         elif self.mode is AppMode.PAUSED:
@@ -89,8 +102,12 @@ class AppController:
             self._refresh_highscores()
             self.mode = AppMode.BOOT_HIGHSCORES
 
-    def _start_new_game(self) -> None:
-        self.game.start_new_game()
+    def _open_difficulty_select(self) -> None:
+        self.difficulty_select = DifficultySelectState()
+        self.mode = AppMode.DIFFICULTY_SELECT
+
+    def _start_new_game(self, difficulty: Difficulty) -> None:
+        self.game.start_new_game(difficulty)
         self.mode = AppMode.PLAYING
 
     def _open_quit_confirm(self) -> None:
@@ -98,13 +115,33 @@ class AppController:
         self.quit_confirm = QuitConfirmState()
         self.mode = AppMode.QUIT_CONFIRM
 
+    def _cycle_filter(self, step: int) -> None:
+        current = _FILTER_CYCLE.index(self.highscore_filter)
+        self.highscore_filter = _FILTER_CYCLE[(current + step) % len(_FILTER_CYCLE)]
+
     # ------------------------------------------------------------------ modes
 
     def _handle_boot(self, command: Command) -> None:
         if command is Command.QUIT_REQUEST:
             self._open_quit_confirm()
         elif command in (Command.CONFIRM, Command.HARD_DROP):
-            self._start_new_game()
+            self._open_difficulty_select()
+        elif command is Command.MOVE_LEFT:
+            self._cycle_filter(-1)
+        elif command is Command.MOVE_RIGHT:
+            self._cycle_filter(1)
+
+    def _handle_difficulty_select(self, command: Command) -> None:
+        if command is Command.QUIT_REQUEST:
+            self._open_quit_confirm()
+        elif command is Command.MOVE_LEFT:
+            self.difficulty_select.prev()
+        elif command is Command.MOVE_RIGHT:
+            self.difficulty_select.next()
+        elif command is Command.CONFIRM:
+            self._start_new_game(self.difficulty_select.selected)
+        elif command is Command.CANCEL:
+            self.mode = AppMode.BOOT_HIGHSCORES
 
     def _handle_playing(self, command: Command) -> None:
         if command is Command.QUIT_REQUEST:
