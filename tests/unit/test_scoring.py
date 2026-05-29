@@ -112,3 +112,51 @@ def test_current_gravity_combines_difficulty_and_speedup() -> None:
     assert easier > base
     assert harder < base
     assert after_speedup < base
+
+
+def test_combo_starts_inactive_and_first_clear_adds_no_combo_bonus() -> None:
+    state = ScoreState()
+    assert state.combo == -1
+    points = state.add_line_clear(1)
+    assert state.combo == 0
+    assert state.last_combo_bonus == 0
+    assert points == 100  # base only
+
+
+def test_successive_clearing_locks_grow_combo_bonus() -> None:
+    state = ScoreState()
+    state.add_line_clear(1)  # combo -> 0, no bonus
+    points_second = state.add_line_clear(1)  # combo -> 1, +50 * 1 * 1 = 50 bonus
+    assert state.combo == 1
+    assert state.last_combo_bonus == 50
+    assert points_second == 100 + 50
+    points_third = state.add_line_clear(1)  # combo -> 2, +50 * 2 * 1 = 100 bonus
+    assert state.combo == 2
+    assert state.last_combo_bonus == 100
+    assert points_third == 100 + 100
+
+
+def test_combo_resets_when_a_lock_clears_no_lines() -> None:
+    state = ScoreState()
+    state.add_line_clear(2)
+    state.add_line_clear(1)
+    assert state.combo == 1
+    state.add_line_clear(0)  # non-clearing lock breaks the streak
+    assert state.combo == -1
+    assert state.last_combo_bonus == 0
+    # Next clear starts a fresh streak with no bonus.
+    points = state.add_line_clear(1)
+    assert state.combo == 0
+    assert points == 100
+
+
+def test_combo_bonus_scales_with_level_and_multiplier() -> None:
+    state = ScoreState(level=2, score_multiplier=2.0)
+    # Push lines_cleared high enough that level stays at 2 across calls.
+    state.lines_cleared = 20
+    state.add_line_clear(1)  # first clear, no combo bonus
+    points = state.add_line_clear(1)
+    # base = 100 * (level+1) * mult = 100 * 3 * 2 = 600
+    # combo = 50 * 1 * 3 * 2 = 300
+    assert points == 600 + 300
+    assert state.last_combo_bonus == 300

@@ -20,6 +20,12 @@ SOFT_DROP_POINTS_PER_CELL: int = 1
 HARD_DROP_POINTS_PER_CELL: int = 2
 LINES_PER_LEVEL: int = 10
 
+# Per-step bonus awarded when consecutive locks each clear at least one line.
+# Classic Tetris combo formula: bonus = COMBO_BONUS_PER_STEP * combo * (level+1),
+# where ``combo`` is the number of *consecutive* clearing locks BEFORE this one
+# (so the first clear in a streak adds nothing; the second adds one step, etc.).
+COMBO_BONUS_PER_STEP: int = 50
+
 # Short window after a hard drop where the player can still nudge the piece
 # left/right or rotate it before it locks. Encourages quick "slide" finesse.
 HARD_DROP_LOCK_DELAY_SECONDS: float = 0.18

@@ -110,6 +110,7 @@ class PygameRenderer:
             f"Speed: +{speed_tier}",
             f"Time:  {int(state.elapsed_seconds)}s",
             f"Hold:  {state.hold.value if state.hold else '-'}",
+            f"Combo: x{max(state.score.combo, 0)}",
             "",
             "Q: quit",
             "P: pause",
