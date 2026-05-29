@@ -28,16 +28,18 @@ class NameEntryState:
         self.letters[self.cursor] = ALPHABET[(index - 1) % len(ALPHABET)]
 
     def cursor_next(self) -> None:
-        """Move cursor right; commit when stepping past the last slot."""
+        """Move cursor right; clamped at the last slot."""
         if self.cursor < NAME_LENGTH - 1:
             self.cursor += 1
-        else:
-            self.committed = True
 
     def cursor_prev(self) -> None:
         """Move cursor left; clamped at 0."""
         if self.cursor > 0:
             self.cursor -= 1
+
+    def commit(self) -> None:
+        """Mark the name as committed for submission."""
+        self.committed = True
 
     def name(self) -> str:
         """Return the assembled three-letter name."""

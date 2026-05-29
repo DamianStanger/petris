@@ -184,17 +184,12 @@ class AppController:
             self.name_entry.cursor_prev()
         elif command is Command.MOVE_RIGHT:
             self.name_entry.cursor_next()
-        elif command in (Command.ROTATE_CW, Command.SOFT_DROP):
+        elif command is Command.SOFT_DROP:
             self.name_entry.letter_down()
-        elif command in (Command.ROTATE_CCW, Command.HARD_DROP):
+        elif command is Command.ROTATE_CW:
             self.name_entry.letter_up()
-        elif command is Command.CONFIRM:
-            if self.name_entry.cursor < len(self.name_entry.letters) - 1:
-                self.name_entry.cursor_next()
-            else:
-                self.name_entry.committed = True
-        elif command is Command.CANCEL:
-            self.name_entry.committed = True
+        elif command is Command.CONFIRM or command is Command.CANCEL:
+            self.name_entry.commit()
         elif command is Command.QUIT_REQUEST:
             self._open_quit_confirm()
             return

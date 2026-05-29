@@ -210,8 +210,8 @@ class PygameRenderer:
                 underline = pygame.Rect(x - 4, 200 + glyph.get_height() + 4, 36, 3)
                 pygame.draw.rect(self._surface, ACCENT_COLOR, underline)
         hint_lines = [
-            "Up/Z: next letter   Down: previous letter",
-            "Left/Right: move cursor   Enter: confirm",
+            "Up: next letter   Down: previous letter",
+            "Left/Right: move cursor   Enter: submit",
         ]
         for index, line in enumerate(hint_lines):
             surface = self._font.render(line, True, TEXT_COLOR)

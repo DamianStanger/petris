@@ -133,11 +133,9 @@ def test_name_entry_flow_persists_score_and_returns_to_boot() -> None:
     controller.game.state.game_over = True
     controller.tick(0.0)
     assert controller.mode is AppMode.NAME_ENTRY
-    # Choose name "BAA" then confirm at the end.
-    controller.handle(Command.ROTATE_CCW)  # letter_up -> B
-    controller.handle(Command.MOVE_RIGHT)
-    controller.handle(Command.MOVE_RIGHT)
-    controller.handle(Command.CONFIRM)  # commit final slot
+    # Choose name "BAA" then submit with Enter.
+    controller.handle(Command.ROTATE_CW)  # Up: letter_up -> B
+    controller.handle(Command.CONFIRM)  # Enter submits immediately
     assert controller.mode is AppMode.BOOT_HIGHSCORES
     saved = controller.game.highscores.load()
     assert any(entry["name"] == "BAA" and entry["score"] == 250 for entry in saved)
@@ -169,12 +167,17 @@ def test_letter_cycling_keys_in_name_entry() -> None:
     controller.game.state.score.score = 200
     controller.game.state.game_over = True
     controller.tick(0.0)
-    controller.handle(Command.SOFT_DROP)  # letter_down -> Z
+    controller.handle(Command.SOFT_DROP)  # Down: letter_down -> Z
     assert controller.name_entry.letters[0] == "Z"
-    controller.handle(Command.HARD_DROP)  # letter_up -> A
+    controller.handle(Command.ROTATE_CW)  # Up: letter_up -> A
     assert controller.name_entry.letters[0] == "A"
     controller.handle(Command.MOVE_LEFT)
     assert controller.name_entry.cursor == 0  # clamped
+    controller.handle(Command.MOVE_RIGHT)
+    controller.handle(Command.MOVE_RIGHT)
+    controller.handle(Command.MOVE_RIGHT)
+    assert controller.name_entry.cursor == 2  # clamped at last slot, no auto-commit
+    assert controller.mode is AppMode.NAME_ENTRY
 
 
 def test_tick_noop_when_not_playing() -> None:
@@ -259,9 +262,7 @@ def test_name_entry_saves_with_level_and_difficulty() -> None:
     controller.game.state.score.level = 5
     controller.game.state.game_over = True
     controller.tick(0.0)
-    # Just confirm three times to save "AAA".
-    controller.handle(Command.CONFIRM)
-    controller.handle(Command.CONFIRM)
+    # Enter submits the default "AAA" immediately.
     controller.handle(Command.CONFIRM)
     saved = controller.game.highscores.load()
     entry = next(e for e in saved if e["name"] == "AAA")

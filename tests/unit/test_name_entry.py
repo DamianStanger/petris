@@ -27,13 +27,20 @@ def test_letter_down_wraps_backward() -> None:
     assert state.letters[0] == "Z"
 
 
-def test_cursor_next_advances_then_commits_at_end() -> None:
+def test_cursor_next_clamps_at_end_without_committing() -> None:
     state = NameEntryState()
     state.cursor_next()
     state.cursor_next()
     assert state.cursor == 2
     assert not state.committed
     state.cursor_next()
+    assert state.cursor == 2
+    assert not state.committed
+
+
+def test_commit_marks_state_committed() -> None:
+    state = NameEntryState()
+    state.commit()
     assert state.committed
 
 
