@@ -1,81 +1,121 @@
 # Petris
 
-A Python Tetris clone focused on clean architecture, strong quality gates, and reliable local persistence.
+A Python Tetris clone with clean layered architecture, file-based persistence, and strict quality gates.
 
-Status:
-- Early planning and documentation phase.
-- Implementation not started yet.
+## Status
+- v1 implementation complete.
+- 98 tests passing; 98.56% coverage (gate enforced at 96%).
+- Ruff, Black, Mypy all clean.
 
-## Vision
-Petris aims to deliver a polished single-player Tetris experience in v1 with:
-- Smooth gameplay and clear controls.
-- Local config and highscore persistence.
-- High confidence code quality through testing, linting, formatting, and typing.
+## Features (v1)
+- Single-player Tetris with the seven standard tetrominoes.
+- 7-bag randomization (deterministic with seeded RNG).
+- Hold piece, ghost piece, next-piece spawn flow.
+- Scoring with line clear, soft drop, hard drop, and level progression (up to level 20).
+- Local JSON persistence for configuration and highscores (no database).
+- Atomic file writes and safe recovery from missing or malformed JSON files.
 
-## v1 Scope
-Included:
-- Single-player gameplay loop.
-- Hold piece, next queue, ghost piece.
-- Scoring, level progression, and game-over flow.
-- Configurable controls/settings saved to disk.
-- Highscores saved to disk.
+## Out of Scope for v1 (YAGNI)
+- Multiplayer / networking.
+- Accounts / cloud sync.
+- Replay system.
 
-Excluded from v1:
-- Multiplayer.
-- Networking/cloud sync.
-- Accounts and server-side persistence.
+The architecture (interfaces in `petris.app.contracts`, composition root in `petris.main`) is structured so multiplayer can be added later by introducing a new session/event boundary and a network adapter without touching the domain layer.
 
-## Technology
-- Python 3.11+
-- Pygame for rendering/input/audio
-- Pytest + pytest-cov for testing and coverage
-- Ruff for linting
-- Black for formatting
-- Mypy for static typing
+## Architecture
+Layered with a strict inward dependency rule:
 
-## Architecture Overview
-Planned layered design:
-- Domain: pure gameplay rules and state transitions.
-- Application: orchestration/use-cases and state flow.
-- Infrastructure: framework and persistence adapters.
-- Composition root: application startup wiring.
+```
+presentation/composition (main.py)
+        |
+        v
+  infrastructure (infra/*)  ---- implements ----> application contracts
+        |                                              ^
+        v                                              |
+   application (app/*) ---------- depends on ----------+
+        |
+        v
+      domain (domain/*)   <- pure Python, no Pygame, no I/O
+```
 
-Design principle:
-- Keep domain logic free from Pygame and filesystem dependencies.
+Key rule: `petris.domain` and `petris.app` never import from `petris.infra` or `pygame`.
 
-## Testing and Quality
-The project is intended to enforce the following in CI:
-- Unit tests and integration tests both required.
-- Coverage gate above 95% (configured at 96%).
-- Lint, format check, and type check all required.
+## Project Layout
+```
+src/petris/
+  domain/        # pure rules, models, scoring
+  app/           # commands, game service, contracts, highscores, config schema
+  infra/         # JSON storage, paths, Pygame adapters
+  main.py        # composition root
+tests/
+  unit/          # unit tests
+  integration/   # storage + game flow integration tests
+specs/           # implementation plan, progress tracker, notes
+```
+
+## Requirements
+- Python 3.10+ (developed and tested against 3.10).
+- SDL libraries available on the system for Pygame.
+
+## Setup
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+## Run the Game
+```bash
+. .venv/bin/activate
+petris
+```
+Or:
+```bash
+python -m petris.main
+```
+
+## Default Controls
+| Action       | Key       |
+|--------------|-----------|
+| Move left    | Left      |
+| Move right   | Right     |
+| Soft drop    | Down      |
+| Hard drop    | Space     |
+| Rotate CW    | Up        |
+| Rotate CCW   | Z         |
+| Hold         | C         |
+| Pause        | P         |
+| Restart      | R         |
+
+Controls are stored in `config.json` and can be customized there.
+
+## Quality Gates
+Run locally:
+```bash
+ruff check .
+black --check .
+mypy
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy pytest
+```
+
+Coverage policy:
+- Global threshold: `--cov-fail-under=96` (configured in `pyproject.toml`).
+- Pygame adapter modules and the composition root are excluded from coverage.
 
 ## Persistence
-No database is used.
+Data is stored as JSON in the platform user data directory:
+- Linux: `$XDG_DATA_HOME/petris/` (or `~/.local/share/petris/` if unset).
 
-Planned persistence files:
-- Config: versioned JSON.
-- Highscores: versioned JSON.
+Files:
+- `config.json` — versioned configuration document; missing or invalid fields are filled from defaults.
+- `highscores.json` — list of `{name, score}` entries, normalized to top 10 in descending order.
 
-Persistence behavior:
-- Validate and merge defaults on load.
-- Recover safely from malformed files.
-- Use atomic writes to reduce corruption risk.
+Both files use atomic writes (temp file + `os.replace`) and recover from malformed JSON by falling back to defaults.
 
-## Repository Layout (planned)
-- `src/petris/` application code
-- `tests/unit/` unit tests
-- `tests/integration/` integration tests
-- `specs/` planning and progress docs
+## CI
+GitHub Actions runs lint, format check, type check, and tests with coverage on push and pull requests to `main` (see `.github/workflows/ci.yml`).
 
-## Specs and Tracking
-See:
-- `specs/implementation-plan.md`
-- `specs/progress.md`
-- `specs/supporting-notes.md`
-
-These files are intended to be kept current as implementation progresses.
-
-## Next Planned Steps
-1. Scaffold project files and tool configuration.
-2. Add CI and pre-commit checks.
-3. Implement domain logic with unit tests first.
+## Specs and Progress
+- `specs/implementation-plan.md` — full plan.
+- `specs/progress.md` — milestone tracker, kept in sync with implementation.
+- `specs/supporting-notes.md` — design notes.

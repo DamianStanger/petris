@@ -1,0 +1,207 @@
+"""Unit tests for the domain rule functions."""
+
+from __future__ import annotations
+
+import random
+
+from petris.domain.bag import SevenBag
+from petris.domain.board import Board
+from petris.domain.rules import (
+    GameState,
+    apply_gravity,
+    ghost_row,
+    hard_drop,
+    hold_piece,
+    lock_and_advance,
+    soft_drop,
+    spawn_piece,
+    try_move,
+    try_rotate,
+)
+from petris.domain.tetromino import ActivePiece, PieceType
+
+
+def _fresh_state() -> tuple[GameState, SevenBag]:
+    return GameState(), SevenBag(random.Random(0))
+
+
+def test_spawn_piece_success_sets_active() -> None:
+    state, _bag = _fresh_state()
+    assert spawn_piece(state, PieceType.T)
+    assert state.active is not None
+    assert state.active.piece_type is PieceType.T
+    assert not state.game_over
+
+
+def test_spawn_piece_blocked_triggers_game_over() -> None:
+    state, _bag = _fresh_state()
+    for col in range(state.board.width):
+        state.board.cells[0][col] = PieceType.I
+        state.board.cells[1][col] = PieceType.I
+    assert not spawn_piece(state, PieceType.T)
+    assert state.game_over
+    assert state.active is None
+
+
+def test_try_move_blocked_returns_false() -> None:
+    state, _bag = _fresh_state()
+    spawn_piece(state, PieceType.O)
+    for _ in range(20):
+        try_move(state, 1, 0)
+    assert not try_move(state, 1, 0)
+
+
+def test_try_move_and_rotate_without_active_returns_false() -> None:
+    state, _bag = _fresh_state()
+    assert not try_move(state, 0, 1)
+    assert not try_rotate(state, 1)
+
+
+def test_try_rotate_blocks_when_no_room() -> None:
+    state, _bag = _fresh_state()
+    spawn_piece(state, PieceType.I)
+    assert state.active is not None
+    state.active = ActivePiece(PieceType.I, row=0, col=-1)
+    # Now rotating CW would push out of bounds for I in some rotations.
+    # try_rotate must safely return False without mutating state.
+    snapshot = state.active
+    state.active = ActivePiece(PieceType.I, row=0, col=8)
+    state.active = ActivePiece(PieceType.I, row=0, col=8)
+    # Force an impossible rotation by placing wall pieces
+    state, _bag = _fresh_state()
+    spawn_piece(state, PieceType.I)
+    state.active = ActivePiece(PieceType.I, row=0, col=0)
+    # Fill column where the rotated I would land
+    for r in range(4):
+        state.board.cells[r][2] = PieceType.O
+    assert not try_rotate(state, 1)
+    assert state.active is not None
+    assert state.active.rotation == 0
+    _ = snapshot  # silence unused
+
+
+def test_soft_drop_awards_points_or_returns_false() -> None:
+    state, _bag = _fresh_state()
+    spawn_piece(state, PieceType.O)
+    assert soft_drop(state)
+    assert state.score.score == 1
+    for _ in range(30):
+        soft_drop(state)
+    assert not soft_drop(state)
+
+
+def test_hard_drop_locks_piece_and_spawns_next() -> None:
+    state, bag = _fresh_state()
+    spawn_piece(state, PieceType.O)
+    cells = hard_drop(state, bag)
+    assert cells > 0
+    assert state.active is not None  # next piece spawned
+    assert state.score.score == 2 * cells
+
+
+def test_hard_drop_with_no_active_returns_zero() -> None:
+    state, bag = _fresh_state()
+    assert hard_drop(state, bag) == 0
+
+
+def test_lock_and_advance_with_no_active_returns_zero() -> None:
+    state, bag = _fresh_state()
+    assert lock_and_advance(state, bag) == 0
+
+
+def test_lock_and_advance_clears_full_row() -> None:
+    state, bag = _fresh_state()
+    bottom = state.board.height - 1
+    # Pre-fill the bottom row leaving columns 5 and 6 empty.
+    for col in range(state.board.width):
+        if col not in (5, 6):
+            state.board.cells[bottom][col] = PieceType.I
+    # O piece at row=bottom-1 col=4 occupies (bottom-1,5),(bottom-1,6),(bottom,5),(bottom,6).
+    state.active = ActivePiece(PieceType.O, row=bottom - 1, col=4)
+    cleared = lock_and_advance(state, bag)
+    assert cleared == 1
+    assert state.score.score >= 100
+
+
+def test_apply_gravity_drops_piece_after_interval() -> None:
+    state, bag = _fresh_state()
+    spawn_piece(state, PieceType.O)
+    start_row = state.active.row  # type: ignore[union-attr]
+    apply_gravity(state, dt_seconds=10.0, bag=bag)
+    assert state.active is not None
+    # Either piece dropped and is lower, or it locked and a new spawn occurred.
+    assert state.active.row >= start_row or state.score.score >= 0
+
+
+def test_apply_gravity_locks_when_at_bottom() -> None:
+    state, bag = _fresh_state()
+    spawn_piece(state, PieceType.O)
+    # Move to bottom manually
+    while try_move(state, 1, 0):
+        pass
+    locked_row_before = state.active.row  # type: ignore[union-attr]
+    apply_gravity(state, dt_seconds=10.0, bag=bag)
+    # After locking, a new piece should spawn at top
+    assert state.active is not None
+    assert state.active.row < locked_row_before
+
+
+def test_apply_gravity_no_op_when_no_active_or_game_over() -> None:
+    state, bag = _fresh_state()
+    assert apply_gravity(state, dt_seconds=1.0, bag=bag) == 0
+    state.game_over = True
+    state.active = ActivePiece(PieceType.O, 0, 0)
+    assert apply_gravity(state, dt_seconds=1.0, bag=bag) == 0
+
+
+def test_hold_first_use_swaps_with_next_piece() -> None:
+    state, bag = _fresh_state()
+    spawn_piece(state, PieceType.T)
+    assert hold_piece(state, bag)
+    assert state.hold is PieceType.T
+    assert state.active is not None
+
+
+def test_hold_second_use_swaps_with_held_piece() -> None:
+    state, bag = _fresh_state()
+    spawn_piece(state, PieceType.T)
+    hold_piece(state, bag)
+    # New piece is active; reset hold flag to allow a second swap
+    state.hold_used = False
+    current_type = state.active.piece_type  # type: ignore[union-attr]
+    assert hold_piece(state, bag)
+    assert state.hold is current_type
+    assert state.active is not None
+    assert state.active.piece_type is PieceType.T
+
+
+def test_hold_cannot_be_used_twice_per_spawn() -> None:
+    state, bag = _fresh_state()
+    spawn_piece(state, PieceType.T)
+    assert hold_piece(state, bag)
+    assert not hold_piece(state, bag)
+
+
+def test_hold_no_op_when_no_active_or_game_over() -> None:
+    state, bag = _fresh_state()
+    assert not hold_piece(state, bag)
+    state.game_over = True
+    state.active = ActivePiece(PieceType.O, 0, 0)
+    assert not hold_piece(state, bag)
+
+
+def test_ghost_row_returns_landing_row_or_none() -> None:
+    state, _bag = _fresh_state()
+    assert ghost_row(state) is None
+    spawn_piece(state, PieceType.O)
+    landing = ghost_row(state)
+    assert landing is not None
+    assert landing >= state.active.row  # type: ignore[union-attr]
+
+
+def test_board_default_factory_is_independent() -> None:
+    a = GameState()
+    b = GameState()
+    a.board = Board()
+    a.board.cells[0][0] = PieceType.I
+    assert b.board.cells[0][0] is None

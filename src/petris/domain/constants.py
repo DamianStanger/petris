@@ -1,0 +1,46 @@
+"""Game-wide constants for board geometry, gravity, and scoring."""
+
+from __future__ import annotations
+
+BOARD_WIDTH: int = 10
+BOARD_HEIGHT: int = 20
+SPAWN_COLUMN: int = 3
+SPAWN_ROW: int = 0
+
+MAX_LEVEL: int = 20
+
+LINE_SCORES: dict[int, int] = {
+    1: 100,
+    2: 300,
+    3: 500,
+    4: 800,
+}
+
+SOFT_DROP_POINTS_PER_CELL: int = 1
+HARD_DROP_POINTS_PER_CELL: int = 2
+LINES_PER_LEVEL: int = 10
+
+# Gravity in seconds per cell drop, per level. Indexed by level (clamped to MAX_LEVEL).
+GRAVITY_SECONDS_PER_CELL: tuple[float, ...] = (
+    1.000,  # 0
+    0.793,
+    0.617,
+    0.473,
+    0.355,
+    0.262,
+    0.190,
+    0.135,
+    0.094,
+    0.064,
+    0.043,
+    0.028,
+    0.018,
+    0.011,
+    0.007,
+    0.005,
+    0.004,
+    0.003,
+    0.002,
+    0.001,
+    0.001,  # 20
+)
