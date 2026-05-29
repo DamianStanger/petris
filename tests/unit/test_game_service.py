@@ -219,6 +219,7 @@ def test_refresh_lock_pending_refreshes_window_when_still_resting() -> None:
     service.state.active = ActivePiece(PieceType.O, row=bottom - 1, col=4)
     service.lock_pending = True
     service.lock_delay_remaining = 0.05
+    service._active_lock_window = 0.18
     # MOVE_RIGHT keeps the piece on the floor -> still resting -> window refreshed.
     service.handle(Command.MOVE_RIGHT)
     assert service.lock_pending
@@ -259,3 +260,47 @@ def test_record_score_persists_level_and_difficulty() -> None:
     saved = storage.saved[0]
     assert saved["level"] == 7
     assert saved["difficulty"] == Difficulty.INSANE.value
+
+
+def test_natural_landing_opens_soft_lock_window_without_locking() -> None:
+    service = _service()
+    service.start_new_game()
+    bottom = service.state.board.height - 1
+    # Place an O piece directly on the floor; no hard drop performed.
+    service.state.active = ActivePiece(PieceType.O, row=bottom - 1, col=4)
+    # First tick should detect the resting piece and open the soft-lock window.
+    service.tick(0.01)
+    assert service.lock_pending
+    # Generous slide window: the classic-Tetris soft lock is much longer than
+    # the snappy hard-drop window.
+    assert service.lock_delay_remaining > 0.18
+
+
+def test_soft_lock_window_can_be_cancelled_by_sliding_off_ledge() -> None:
+    service = _service()
+    service.start_new_game()
+    bottom = service.state.board.height - 1
+    for col in range(service.state.board.width):
+        service.state.board.cells[bottom][col] = None
+    for col in (5, 6, 7, 8, 9):
+        service.state.board.cells[bottom][col] = PieceType.I
+    service.state.active = ActivePiece(PieceType.O, row=bottom - 2, col=4)
+    service.tick(0.01)
+    assert service.lock_pending
+    # Two MOVE_LEFTs slide the piece off the ledge (per the existing lock-delay test).
+    service.handle(Command.MOVE_LEFT)
+    service.handle(Command.MOVE_LEFT)
+    assert not service.lock_pending
+
+
+def test_soft_lock_window_expires_and_locks_eventually() -> None:
+    service = _service()
+    service.start_new_game()
+    bottom = service.state.board.height - 1
+    service.state.active = ActivePiece(PieceType.O, row=bottom - 1, col=4)
+    service.tick(0.01)  # opens soft lock
+    assert service.lock_pending
+    service.tick(1.0)  # well over SOFT_LOCK_DELAY_SECONDS
+    assert not service.lock_pending
+    # The board should now hold the locked O at the bottom rows.
+    assert service.state.board.cells[bottom][5] is not None

@@ -113,7 +113,9 @@ def lock_and_advance(state: GameState, bag: SevenBag) -> int:
 def apply_gravity(state: GameState, dt_seconds: float, bag: SevenBag) -> int:
     """Advance internal gravity timer by ``dt_seconds`` and apply drops as needed.
 
-    Returns the number of natural-gravity row drops applied (excluding any lock spawn).
+    Returns the number of natural-gravity row drops applied. The piece is NOT
+    auto-locked when it lands; callers are responsible for invoking
+    ``lock_and_advance`` (typically after a short soft-lock-delay window).
     """
     if state.active is None or state.game_over:
         return 0
@@ -126,8 +128,11 @@ def apply_gravity(state: GameState, dt_seconds: float, bag: SevenBag) -> int:
         if try_move(state, 1, 0):
             drops += 1
         else:
-            lock_and_advance(state, bag)
+            state.time_since_gravity = 0.0
             break
+    # `bag` is retained in the signature so callers (and tests) need not change
+    # even though gravity itself no longer triggers a spawn.
+    _ = bag
     return drops
 
 

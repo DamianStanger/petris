@@ -24,6 +24,11 @@ LINES_PER_LEVEL: int = 10
 # left/right or rotate it before it locks. Encourages quick "slide" finesse.
 HARD_DROP_LOCK_DELAY_SECONDS: float = 0.18
 
+# Longer, classic-Tetris-style window for natural gravity landings. When a piece
+# touches down on its own, the player gets a brief moment to slide or rotate it
+# into place before it locks.
+SOFT_LOCK_DELAY_SECONDS: float = 0.5
+
 # Every SPEEDUP_INTERVAL_SECONDS of elapsed play time, gravity is multiplied by
 # SPEEDUP_FACTOR (i.e. pieces fall a little faster). This stacks on top of the
 # level- and difficulty-derived base gravity.

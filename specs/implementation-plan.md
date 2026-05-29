@@ -187,3 +187,15 @@ Goals: introduce arcade-style difficulty tiers and a global speedup so longer ga
 - 150 tests passing (unit + integration).
 - Coverage 96.81% (>= 96% gate).
 - Ruff, Black, Mypy all clean.
+
+## v1.3 — Natural-gravity soft-lock window (delivered)
+- Added `SOFT_LOCK_DELAY_SECONDS = 0.5` in `domain/constants.py`. The classic-Tetris-style window for natural landings is intentionally longer than the snappy hard-drop slide window (`HARD_DROP_LOCK_DELAY_SECONDS = 0.18`).
+- Removed the auto-lock branch from `domain/rules.apply_gravity`. When the piece can't move down, gravity simply resets `time_since_gravity` and breaks — locking is now exclusively the service's responsibility. The `bag` parameter is retained for signature stability.
+- `app/game_service.GameService.tick` now opens a soft-lock window whenever the active piece is resting on its support, both before applying gravity (already at rest) and immediately after (just touched down this tick).
+- New `_active_lock_window` field records the length of the currently open window. `_refresh_lock_pending` restores `lock_delay_remaining` to this value on a successful nudge, so hard-drop refreshes stay short (0.18s) and natural-landing refreshes stay generous (0.5s). `_lock_now` and `start_new_game` reset it to 0.
+- Tests: replaced `test_apply_gravity_locks_when_at_bottom` with `test_apply_gravity_does_not_lock_when_at_bottom`; added three soft-lock service tests (window opens on natural landing, cancels when player slides off a ledge, expires and locks eventually).
+
+### Quality gate snapshot (post-v1.3)
+- 153 tests passing (unit + integration).
+- Coverage 96.66% (>= 96% gate).
+- Ruff, Black, Mypy all clean.

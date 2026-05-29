@@ -10,7 +10,7 @@ from petris.app.contracts import HighscoreStorage
 from petris.app.highscores import insert as insert_highscore
 from petris.app.highscores import qualifies
 from petris.domain.bag import SevenBag
-from petris.domain.constants import HARD_DROP_LOCK_DELAY_SECONDS
+from petris.domain.constants import HARD_DROP_LOCK_DELAY_SECONDS, SOFT_LOCK_DELAY_SECONDS
 from petris.domain.difficulty import Difficulty, score_multiplier
 from petris.domain.rules import (
     GameState,
@@ -38,6 +38,7 @@ class GameService:
     score_recorded: bool = False
     lock_pending: bool = False
     lock_delay_remaining: float = 0.0
+    _active_lock_window: float = 0.0
 
     def __post_init__(self) -> None:
         self.bag = SevenBag(self.rng)
@@ -51,6 +52,7 @@ class GameService:
         self.score_recorded = False
         self.lock_pending = False
         self.lock_delay_remaining = 0.0
+        self._active_lock_window = 0.0
         spawn_piece(self.state, self.bag.next_piece())
 
     def handle(self, command: Command) -> None:  # noqa: PLR0912
@@ -87,9 +89,13 @@ class GameService:
 
     def _begin_hard_drop(self) -> None:
         hard_drop(self.state)
-        self.lock_pending = True
-        self.lock_delay_remaining = HARD_DROP_LOCK_DELAY_SECONDS
+        self._start_lock_window(HARD_DROP_LOCK_DELAY_SECONDS)
         self.state.time_since_gravity = 0.0
+
+    def _start_lock_window(self, seconds: float) -> None:
+        self.lock_pending = True
+        self.lock_delay_remaining = seconds
+        self._active_lock_window = seconds
 
     def _refresh_lock_pending(self) -> None:
         """If the player slid the piece off its support, cancel the pending lock."""
@@ -98,13 +104,15 @@ class GameService:
         if not piece_is_resting(self.state):
             self.lock_pending = False
             self.lock_delay_remaining = 0.0
+            self._active_lock_window = 0.0
         else:
-            # Successful nudge while still resting: refresh the window.
-            self.lock_delay_remaining = HARD_DROP_LOCK_DELAY_SECONDS
+            # Successful nudge while still resting: refresh the same-length window.
+            self.lock_delay_remaining = self._active_lock_window
 
     def _lock_now(self) -> None:
         self.lock_pending = False
         self.lock_delay_remaining = 0.0
+        self._active_lock_window = 0.0
         lock_and_advance(self.state, self.bag)
 
     def tick(self, dt_seconds: float) -> None:
@@ -116,7 +124,16 @@ class GameService:
             if self.lock_delay_remaining <= 0:
                 self._lock_now()
             return
+        # If the piece is already resting on its support, open a soft-lock
+        # window instead of letting gravity push it further (it can't anyway).
+        if self.state.active is not None and piece_is_resting(self.state):
+            self._start_lock_window(SOFT_LOCK_DELAY_SECONDS)
+            return
         apply_gravity(self.state, dt_seconds, self.bag)
+        # If gravity moved the piece into a resting position this tick, open the
+        # soft-lock window so the player still gets a moment to nudge it.
+        if self.state.active is not None and piece_is_resting(self.state):
+            self._start_lock_window(SOFT_LOCK_DELAY_SECONDS)
 
     def record_score_if_eligible(self, player_name: str) -> bool:
         """If the game is over and the score qualifies, persist it. Returns True if saved."""

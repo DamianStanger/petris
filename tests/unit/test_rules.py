@@ -144,17 +144,19 @@ def test_apply_gravity_drops_piece_after_interval() -> None:
     assert state.active.row >= start_row or state.score.score >= 0
 
 
-def test_apply_gravity_locks_when_at_bottom() -> None:
+def test_apply_gravity_does_not_lock_when_at_bottom() -> None:
     state, bag = _fresh_state()
     spawn_piece(state, PieceType.O)
     # Move to bottom manually
     while try_move(state, 1, 0):
         pass
-    locked_row_before = state.active.row  # type: ignore[union-attr]
+    resting_row = state.active.row  # type: ignore[union-attr]
     apply_gravity(state, dt_seconds=10.0, bag=bag)
-    # After locking, a new piece should spawn at top
+    # Gravity no longer auto-locks. The piece must still be the same active
+    # piece at the same row, waiting for the service-level soft-lock window.
     assert state.active is not None
-    assert state.active.row < locked_row_before
+    assert state.active.row == resting_row
+    assert piece_is_resting(state)
 
 
 def test_apply_gravity_no_op_when_no_active_or_game_over() -> None:

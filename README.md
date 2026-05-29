@@ -4,7 +4,8 @@ A Python Tetris clone with clean layered architecture, file-based persistence, a
 
 ## Status
 - v1.2 difficulty + speedup features complete.
-- 150 tests passing; 96.81% coverage (gate enforced at 96%).
+- v1.3 natural-landing soft-lock window complete.
+- 153 tests passing; 96.66% coverage (gate enforced at 96%).
 - Ruff, Black, Mypy all clean.
 
 ## Features (v1.2)
@@ -16,6 +17,7 @@ A Python Tetris clone with clean layered architecture, file-based persistence, a
 - Atomic file writes and safe recovery from missing or malformed JSON files.
 - Held-down soft drop — holding Down repeats at ~22 Hz for fast descent.
 - Hard-drop slide window — Space drops to the ghost row and gives a short (~180 ms) window to nudge left/right or rotate before locking. Pressing Down inside the window locks immediately; sliding off the support cancels the lock.
+- **Natural-landing soft-lock window** — when a piece touches down by gravity you also get a short (~500 ms) classic-Tetris lock-delay window to slide or rotate it one more time. Press Down to lock immediately. Sliding the piece off its support cancels the pending lock and lets it keep falling.
 - Quit confirmation — press Q from any screen to open a Yes/No dialog. Pressing Q a second time inside the dialog force-exits.
 - Boot/death high-score screen with arcade-style 3-letter name entry for qualifying scores.
 - **Difficulty selector** — choose **Easy**, **Normal**, **Hard**, or **Insane** before starting a game. Harder difficulties drop pieces faster and award proportionally bigger scores.

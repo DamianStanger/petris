@@ -3,7 +3,7 @@
 This file is the canonical progress log for implementation work.
 
 ## Current Status
-- Overall: **v1.2 difficulty + speedup features complete and verified locally**
+- Overall: **v1.3 natural-landing soft-lock window complete and verified locally**
 - Last updated: 2026-05-29
 
 ## Milestones
@@ -60,8 +60,8 @@ This file is the canonical progress log for implementation work.
 - Ruff lint: **Passing**
 - Black format check: **Passing**
 - Mypy type check (strict): **Passing**
-- Pytest unit + integration: **150/150 passing**
-- Coverage: **96.81% (>= 96% required)**
+- Pytest unit + integration: **153/153 passing**
+- Coverage: **96.66% (>= 96% required)**
 
 ## Progress Log
 - 2026-05-29: Added implementation plan, progress tracker, supporting docs, and initial README.
@@ -69,6 +69,7 @@ This file is the canonical progress log for implementation work.
 - 2026-05-29: Added full unit and integration test suite. Verified ruff, black, mypy, and pytest+coverage all pass locally inside `.venv`.
 - 2026-05-30: v1.1 arcade-polish pass — added `AppController` state machine and `AppMode`, `NameEntryState`, hard-drop lock-delay window, held-key auto-repeat, Q-quit confirmation dialog, and boot/death high-score screen with 3-letter name entry. New commands `QUIT_REQUEST`, `CONFIRM`, `CANCEL`. Renderer extended for the new screens. 129 tests pass at 96.43% coverage; ruff/black/mypy all clean.
 - 2026-05-29: v1.2 difficulty pass — added `Difficulty` enum, boot-screen difficulty selector (`AppMode.DIFFICULTY_SELECT`), per-difficulty gravity factor and score multiplier, 30-second progressive speedup, level + difficulty fields and filtering on high scores, expanded HUD and high-score screen. 150 tests pass at 96.81% coverage; ruff/black/mypy all clean.
+- 2026-05-29: v1.3 natural-landing soft-lock window — added `SOFT_LOCK_DELAY_SECONDS = 0.5`; decoupled `apply_gravity` from auto-locking so the service can open a soft-lock window when a piece touches down by gravity (or sits resting at the start of a tick). Window length is tracked per-window so nudges refresh to the original length (hard-drop slide stays 0.18s, natural landing 0.5s). 153 tests pass at 96.66% coverage; ruff/black/mypy all clean.
 
 ## Risks and Watchlist
 - Pygame adapters are not unit-tested (omitted from coverage); manual smoke test recommended before any UI changes.
