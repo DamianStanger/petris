@@ -76,6 +76,20 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
+## Quick setup & checks
+
+Create the virtualenv, install dev dependencies, run linters and tests with a single command:
+
+```bash
+make check
+```
+
+Or run the script directly:
+
+```bash
+./scripts/run_checks.sh
+```
+
 ## Run the Game
 ```bash
 . .venv/bin/activate
